@@ -1,5 +1,5 @@
 # Checks
-Run `. tools/env.sh` first, then `"$GODOT" --path . -- --save=build/x --test=NAME`. Always pass `--save`, so your own cat is left alone.
+In Git Bash, from the project folder, run `. tools/env.sh` first, then `"$GODOT" --path . -- --save=build/x --test=NAME`. Always pass `--save`, so your own cat is left alone.
 
 | Name | What it checks |
 |---|---|

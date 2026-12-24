@@ -1,3 +1,8 @@
-export GODOT="C:/Users/dolli/Documents/Codex/tools/godot/Godot_v4.7.2-stable_win64_console.exe"
-export PY="C:/Users/dolli/Documents/Codex/tools/pio/venv/Scripts/python.exe"
-export APPDATA='C:\Users\dolli\Documents\Codex\tools\godot\user-profile'
+# Where the tools live. Defaults expect "godot" and "python" on your PATH.
+# For other places, make tools/env.local.sh (git ignores it) with lines like:
+#   export GODOT="C:/Tools/Godot_v4.7.2-stable_win64_console.exe"
+#   export PY="C:/Python312/python.exe"
+export GODOT="${GODOT:-godot}"
+export PY="${PY:-python}"
+[ -f tools/env.local.sh ] && . tools/env.local.sh
+true

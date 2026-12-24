@@ -29,9 +29,9 @@ finish('ic_right',[(sh(lambda d:d.polygon([(248,130),(598,384),(248,638)],255)),
 finish('ic_blow',[(sh(lambda d:(d.line((100,300,500,300),255,56),d.arc((420,130,590,328),-90,90,255,56),d.line((100,430,600,430),255,56),d.arc((520,402,690,600),-90,90,255,56),d.line((180,560,400,560),255,56))),'8cccf8')])
 finish('ic_photo',[(sh(lambda d:(d.rounded_rectangle((90,220,678,610),60,255),d.rounded_rectangle((280,150,488,260),36,255))),'cdb0f6'),(sh(lambda d:d.ellipse((264,290,504,530),255)),'fff7fa'),(sh(lambda d:d.ellipse((310,336,458,484),255)),'3f7be0'),(sh(lambda d:d.ellipse((340,360,390,410),255)),'fff7fa'),(sh(lambda d:d.ellipse((580,270,628,318),255)),'ffce54')])
 # rare cats' words, from the original pixel letters
-src=open('../CatPet/tools/tiles.py',encoding='utf8').read(); G=eval(src[src.index('GLAG={')+5:src.index('}',src.index('GLAG={'))+1])
+sys.path.insert(0,'tools/art_src'); from glagolitic_letters import GLAG as G
 words=[]
-for ln in open('../CatPet/art/data/glagolitic.txt',encoding='utf8'):
+for ln in open('tools/art_src/glagolitic.txt',encoding='utf8'):
     if ln.startswith('#') or '|' not in ln: continue
     g,h,e=[x.strip() for x in ln.split('|')]; L=[G[c] for c in g.split()]
     w=sum(len(r[0])+1 for r in L)-1; im=Image.new('RGBA',(w*16,112),(255,255,255,0)); d=ImageDraw.Draw(im); x=0

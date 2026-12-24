@@ -17,17 +17,18 @@ A cel-shaded cat that lives on your phone. Free game for Android and iPhone; it 
 | C | Clapping, while the microphone is on |
 | Paw Duel | Space and Down for one player, W and S for the other |
 
-## Build it again
-Paths are set in `tools/env.sh`. The Android step expects the private engine copy in `build/godot` (see DECISIONS.md).
+## Work on it
+New here? Read [HANDOFF.md](HANDOFF.md) first. It covers setup, what's finished and what isn't.
 
-    . tools/env.sh
-    "$GODOT" --headless --import
-    "$GODOT" --headless --path . --export-release Windows dist/CatPet.exe
-    build/godot/Godot_v4.7.2-stable_win64_console.exe --headless --path . --export-release Android build/unsigned.apk
-    "$PY" tools/sign_android.py
-    "$GODOT" --headless --path . --export-release iOS build/ios/CatPet.ipa
+## Build it
+Open the project in Godot 4.7.2 and use **Project > Export**.
 
-**Back up the `keys/` folder.** It holds the Android signing key and password and is not in git. Without it you can't update an installed copy.
+| Preset | Makes | Needs |
+|---|---|---|
+| Windows | `dist/CatPet.exe` | Godot's export templates |
+| Android dev | `dist/CatPet-dev.apk`, for your own phone | Android SDK and a JDK, set in Godot's Editor Settings |
+| iOS | An Xcode project in `build/ios/` | A Mac to build it |
+| Android | `build/unsigned.apk`, which `tools/sign_android.py` signs for release | The release key in `keys/`, which is never in git |
 
 ## Find your way
 | Folder | What |
