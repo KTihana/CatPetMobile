@@ -41,7 +41,7 @@ func build() -> void:
 func play(dt: float) -> void:
 	left -= dt
 	clock.text = str(int(ceil(left)))
-	if left <= 0: return over("Time's up!")
+	if left <= 0: over("Time's up!"); return
 	var h := 1 - left / 45.0
 	t -= dt
 	if t <= 0:

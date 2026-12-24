@@ -3,6 +3,7 @@ extends Screen
 var room: Room
 var pets: Array[Pet] = []
 var me: Pet
+var slide := Vector3.ZERO
 var mode := ""                      # "" food water play bath treat sing
 var step := 0
 var amt := 0.0
@@ -51,11 +52,12 @@ var breath := 0.0
 func setup() -> void:
 	room = Room.new().build(State.s.room)
 	add_child(room)
+	Pet.wide = clampf(2.7 * size().x / size().y - 0.4, 0.7, 1.35)
 	for i in State.s.cats.size():
 		var p := Pet.make(State.s.cats[i], room, fx)
 		add_child(p)
 		pets.append(p)
-		p.position = Vector3([0.1, -0.9, 1.0][i % 3], 0, [0.75, 1.2, 1.3][i % 3])
+		p.position = Vector3([0.0, -Pet.wide, Pet.wide][i % 3], 0, [0.85, 0.1, 0.1][i % 3])
 	me = pets[clampi(int(State.s.active), 0, pets.size() - 1)]
 	if State.asleep_hours(int(me.c.kind)) and not me.c.grump:
 		me.go_sleep()
@@ -252,6 +254,15 @@ func start(m: String, t: String) -> bool:
 	me.leave_bed()
 	me.hush()
 	me.do("sit")
+	var old := me.position                       # the cat you care for comes to the middle, the others make room
+	me.position = Vector3(0.05, 0, 0.8)
+	me.turn_to = 0.0
+	slide = old - me.position
+	for i in pets.size():
+		var q := pets[i]
+		if q == me: continue
+		q.auto = false
+		q.walk_to(Vector3(1.5 if (i % 2 == 0) else -1.5, 0, -0.9), Callable(), true)
 	tip.text = t
 	hud.visible = false
 	Main.me.scr.show_coins = false
@@ -276,7 +287,9 @@ func stop_mode() -> void:
 	hud.visible = true
 	show_coins = true
 	if ui.has_node("leave"): ui.get_node("leave").queue_free()
-	me.auto = true
+	for q in pets:
+		q.auto = true
+		q.think_t = 1.0 + randf() * 3.0
 	me.think_t = 3
 	me.a.look_at_point = Vector3.INF
 	me.a.set_dirt(0)
@@ -655,6 +668,21 @@ func _blow(k: float) -> void:
 
 func tick(dt: float) -> void:
 	for p in pets: p.tick(dt)
+	slide *= exp(-dt * 9.0)
+	if slide.length() > 0.01: me.a.position = me.global_transform.basis.inverse() * slide
+	if mode == "":                                # nobody sits inside anybody else
+		for i in pets.size(): for j in range(i + 1, pets.size()):
+			var a := pets[i]
+			var b := pets[j]
+			if a.moving or b.moving or a.in_bed or b.in_bed: continue
+			var d := b.position - a.position
+			d.y = 0
+			if d.length() < 1.05:
+				var u := d.normalized() if d.length() > 0.01 else Vector3.RIGHT
+				var o := a if b == me else b
+				o.position += (u if o == b else -u) * dt * 0.7
+				o.position.x = clampf(o.position.x, -Pet.wide, Pet.wide)
+				o.position.z = clampf(o.position.z, -0.6, 1.5)
 	pan = clampf(pan + pan_v * dt * (0.0 if hold else 1.0), -1.15, 1.15)
 	pan_v *= exp(-dt * 5.0)
 	if hold and not stroking: pan_v *= 0.9

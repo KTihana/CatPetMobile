@@ -43,9 +43,12 @@ func setup() -> void:
 	hearts.position = Vector2(28 + sf.x, 40 + sf.y)
 	ui.add_child(hearts)
 	pause_b = UI.button("", pause, UI.LILAC, 44, "ic_pause")
-	pause_b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	pause_b.position = Vector2(size().x - 150 - sf.z, 26 + sf.y)
 	ui.add_child(pause_b)
+	pause_b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	pause_b.offset_left -= 26 + sf.z
+	pause_b.offset_right -= 26 + sf.z
+	pause_b.offset_top += 26 + sf.y
+	pause_b.offset_bottom += 26 + sf.y
 	Sfx.music(tune)
 	build()
 	draw_lives()
@@ -74,6 +77,26 @@ func field(y := 0.0) -> void:
 	half = Vector2(h * a, h)
 	aim(Vector3(0, y, h / tan(deg_to_rad(20))), Vector3(0, y, 0), 40)
 func at(p: Vector2) -> Vector3: return on_plane(p, Plane(Vector3.BACK, 0))
+## A model scaled so its longest side is s, centred on its own middle.
+func fit(id: String, s: float) -> Node3D:
+	var b := Data.bounds(id)
+	var k := s / maxf(b.size.x, maxf(b.size.y, b.size.z))
+	var n := Node3D.new()
+	var m := Data.prop(id, k)
+	m.position = -b.get_center() * k
+	n.add_child(m)
+	return n
+func flat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	return m
+## A countdown in the corner for the timed games.
+func clock_label() -> Label:
+	var l := UI.label("", 64, Color.WHITE, 18)
+	l.position = Vector2(40, 40 + UI.safe().y)
+	ui.add_child(l)
+	return l
 func my_cat(sc := 1.0) -> Cat3D:
 	var c := Cat3D.from_state(State.cat())
 	c.scale = Vector3.ONE * sc

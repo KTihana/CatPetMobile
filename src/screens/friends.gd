@@ -13,7 +13,7 @@ func fill() -> void:
 	if list: list.queue_free()
 	var col := UI.column([], 24)
 	col.add_child(UI.panel(UI.column([UI.row([UI.image("ic_mail", 110), UI.wrap(UI.label("Send %s to a friend as a postcard, in any chat. Paste theirs here and their cat comes to visit." % State.cat().name, 36), 700)]), UI.row([UI.button("Copy my postcard", copy, UI.PINK, 40), UI.button("Paste a postcard", paste, UI.MINT, 40)], 20)], 18)))
-	col.add_child(UI.panel(UI.column([UI.row([UI.image("ic_friends", 110), UI.wrap(UI.label("On the same Wi-Fi? Open Meet-up on both phones and the cats play together in the park.", 36), 700)]), UI.row([UI.button("Meet-up", func(): Main.me.go("meet"), UI.GOLD, 46), UI.button("Paw Duel", func(): Main.me.go("game:duel", "friends"), UI.LILAC, 46)], 20)], 18)))
+	col.add_child(UI.panel(UI.column([UI.row([UI.image("ic_friends", 110), UI.wrap(UI.label("On the same Wi-Fi? Open Meet-up on both phones and the cats play together in the park.", 36), 700)]), UI.row([UI.button("Meet-up", func(): Main.me.go("meet"), UI.GOLD, 46), UI.button("Paw Duel", func(): Main.me.go("game:duel", "friends"), UI.LILAC, 46), UI.button("Puck Paws", func(): Main.me.go("game:puck", "friends"), UI.PINK, 46)], 16)], 18)))
 	var ids: Array = State.s.friends.keys()
 	ids.sort_custom(func(a, b): return State.s.friends[a].last > State.s.friends[b].last)
 	for id in ids:

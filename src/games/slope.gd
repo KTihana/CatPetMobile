@@ -28,12 +28,12 @@ func build() -> void:
 	m.set_shader_parameter("day", 1.0)
 	m.set_shader_parameter("dusk", 0.0)
 	m.set_shader_parameter("horizon", 0.30)
-	var flat := StandardMaterial3D.new()
-	flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flat.albedo_color = Color("f4f6ff")
+	var flatm := StandardMaterial3D.new()
+	flatm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flatm.albedo_color = Color("f4f6ff")
 	for i in 9:
 		var g := Node3D.new()
-		var b := Data.quad(60, 8.05, flat)
+		var b := Data.quad(60, 8.05, flatm)
 		b.rotation.x = -PI / 2
 		g.add_child(b)
 		for k in 3:
