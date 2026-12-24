@@ -2,7 +2,7 @@
 The key and its password sit in keys/, which git ignores. Back that folder up: updates need the same key."""
 import os,subprocess as sp,glob,secrets,zipfile
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
-T=os.environ.get('CATPET_APK_TOOLS',r'C:\Users\dolli\Documents\Codex\tools\apk');J=glob.glob(T+r'\jdk*')[0]+r'\bin'+os.sep
+T=os.environ.get('CATPET_APK_TOOLS') or exit('Set CATPET_APK_TOOLS to a folder with a jdk*, apksig.jar and aapt2.exe. For everyday builds use the "Android dev" preset instead.');J=glob.glob(T+r'\jdk*')[0]+r'\bin'+os.sep
 os.makedirs('keys',exist_ok=True);os.makedirs('build/sign',exist_ok=True);key='keys/catpet.keystore';pw='keys/catpet.pass'
 run=lambda *a:sp.run(a,check=True)
 if not os.path.exists(key):

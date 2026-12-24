@@ -1,0 +1,10 @@
+# Words the rare cats say. One per line: glyph letters | Croatian (Latin) | English.
+# Letters are named by their Latin sound; the pixel shapes are in tools/tiles.py (GLAG).
+R I B A | riba | fish
+M A Č K A | mačka | cat
+N E B O | nebo | sky
+S V E M I R | svemir | space
+S A N | san | dream
+I G R A | igra | game
+H V A L A | hvala | thanks
+D O B R O | dobro | good

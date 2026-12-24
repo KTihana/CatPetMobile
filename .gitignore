@@ -7,3 +7,4 @@ dist/
 __pycache__/
 evidence/_*
 keys/
+tools/env.local.sh
