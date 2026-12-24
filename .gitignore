@@ -1,0 +1,8 @@
+.godot/
+build/
+*.keystore
+*.pass
+export_credentials.cfg
+dist/
+__pycache__/
+evidence/_*
