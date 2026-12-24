@@ -10,7 +10,7 @@ boot_splash/bg_color=Color(0.804, 0.69, 0.965, 1)
 boot_splash/show_image=false
 run/low_processor_mode=false
 config/use_custom_user_dir=true
-config/custom_user_dir_name="KittyCo/CatPet"
+config/custom_user_dir_name="KittyCo/CatPetMobile"
 
 [autoload]
 Data="*res://src/data.gd"
