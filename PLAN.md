@@ -30,11 +30,11 @@ A **Retro pixels** switch in Settings keeps the old chunky look for people who l
 | Phone feature | How the game uses it | On Windows |
 |---|---|---|
 | **Touch** | Stroke along the fur, scrub, drag food and toys, drop furniture where you like, flick to jump | Mouse |
-| **Two or more fingers** | Paw Duel for two on one phone, chords in Beat Paws | Keyboard, one side each |
-| **Tilt** | Peek around the room in 3D; steer Snow Slope, Catch Cafe and Star Tower | Arrow keys |
-| **Shake** | Rattle the treat box and the cat comes running; shake too much and it gets dizzy | R key |
+| **Two or more fingers** | Paw Duel and Puck Paws for two on one phone, chords in Beat Paws | Keyboard, one side each |
+| **Tilt** | Peek around the room in 3D; steer Snow Slope, Catch Cafe, Star Tower, Marble Maze and Plate Party; look around in Lost and Found | Arrow keys |
+| **Shake** | Rattle the treat box and the cat comes running; shake too much and it gets dizzy; Treat Heist and Plush Drop are played by shaking | R key |
 | **Swing** | Flick the phone like a rod to cast in Fishing | Hold and let go |
-| **Microphone** | Sing or talk and your cat answers in your rhythm and pitch; clap to call it; blow it dry after a bath; shout to flap in Moon Glide | PC microphone, or the V key |
+| **Microphone** | Sing or talk and your cat answers in your rhythm and pitch; clap to call it; blow it dry after a bath; shout to flap in Moon Glide; sing to fly in Meow Choir | PC microphone, or the V key |
 | **Camera** | Put your cat in your real room and take its photo; Colour Hunt: "show me something red" earns a gift | Webcam if found, or a painted test room |
 | **Vibration** | Feel it purr, land, smash and get a bite | None |
 | **Clock and weather** | Real day, night and local weather | Same |
@@ -44,7 +44,7 @@ Camera and microphone are optional and ask first. Sound and pictures are used on
 ## Carried over
 - All 8 cats, 3 ages, personalities, and the quiz and comet opening. Rare cats still come 1 time in 20.
 - The 3D source of every cat, hat, sofa, plant, shop and shopkeeper.
-- All 15 mini games, redesigned for touch.
+- All 15 mini games, redesigned for touch, plus 15 new ones made for a phone (30 in all).
 - Every tune, meow and sound recipe, re-recorded at higher quality.
 - Needs, grumpiness and the fish cracker. The cat still can't die, leave or get sick.
 - Coins, prices, the soft daily limit, day and night, weather, space sky, study mode, town, Glagolitic words and the secret goodbye code.
@@ -59,7 +59,7 @@ Camera and microphone are optional and ask first. Sound and pictures are used on
 
 | | Price | What you get |
 |---|---|---|
-| **Cat Pet** | Free | The whole game: every cat, all 15 games, every item earnable with coins |
+| **Cat Pet** | Free | The whole game: every cat, all 30 games, every item earnable with coins |
 | **Cat Pet Plus** | €4.99 once | Two more cats living at home at the same time, and any future Plus extras |
 | **Theme packs** (6) | €1.99 each | Every item of one theme at once, instead of saving coins |
 
@@ -91,7 +91,7 @@ These are sums, not a forecast. If 2 in 100 players buy Plus (my assumption), co
 ## How it's built
 - **Godot 4.7**, one project for iPhone, Android and Windows. Free, with no royalties.
 - `tools/` turns the original Blender recipes into 3D models, and the original note tables into music.
-- `src/` is the game. `src/games/` holds the 15 mini games. `shaders/` draws the cel shading.
+- `src/` is the game. `src/games/` holds the 30 mini games. `shaders/` draws the cel shading.
 - Portrait first. On Windows the mouse is the finger, plus keyboard shortcuts.
 - Speed target: 60 frames a second on a mid-range phone from 2021 or later.
 
