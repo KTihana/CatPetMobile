@@ -40,10 +40,10 @@ func build() -> void:
 	aim(Vector3(0, 3.0, 8.4), Vector3(0, 1.35, 0), 44)
 	sky = sky_quad(46, 40, -22, 8)
 	(sky.material_override as ShaderMaterial).set_shader_parameter("horizon", 0.42)
-	var flat := StandardMaterial3D.new()
-	flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flat.albedo_color = Data.col("blue", 1).lerp(Data.col("navy", 1), 0.0 if State.daylight() > 0.4 else 0.55)
-	var sea := Data.quad(60, 34, flat)
+	var flatm := StandardMaterial3D.new()
+	flatm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flatm.albedo_color = Data.col("blue", 1).lerp(Data.col("navy", 1), 0.0 if State.daylight() > 0.4 else 0.55)
+	var sea := Data.quad(60, 34, flatm)
 	sea.rotation.x = -PI / 2
 	sea.position = Vector3(0, -0.3, -5)
 	add_child(sea)

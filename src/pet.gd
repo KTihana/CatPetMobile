@@ -2,6 +2,7 @@ class_name Pet
 extends Node3D
 ## A cat with a mind: picks what to do from its needs, the hour, its age and its nature.
 signal arrived
+static var wide := 1.35         # how far to the side cats may settle on this screen
 var a: Cat3D
 var c: Dictionary
 var room: Room
@@ -72,11 +73,15 @@ func clear(p: Vector3, q: Vector3) -> bool:
 		var n := Geometry2D.get_closest_point_to_segment(o2, Vector2(p.x, p.z), Vector2(q.x, q.z))
 		if n.distance_to(o2) < r: return false
 	return true
+func roomy(q: Vector3) -> bool:
+	for o in get_parent().get_children():
+		if o is Pet and o != self and (o._to if o.moving else o.position).distance_to(q) < 1.0: return false
+	return true
 func free_spot() -> Vector3:
 	for i in 24:
-		var q := Vector3(randf_range(-1.35, 1.35), 0, randf_range(-0.5, 1.5))
-		if clear(q, q) and clear(position, q): return q
-	return Vector3(randf_range(-1.0, 1.0), 0, 1.45)
+		var q := Vector3(randf_range(-wide, wide), 0, randf_range(-0.5, 1.5))
+		if clear(q, q) and clear(position, q) and roomy(q): return q
+	return Vector3(randf_range(-minf(wide, 1.0), minf(wide, 1.0)), 0, 1.45)
 func walk_to(p: Vector3, cb := Callable(), run := false) -> void:
 	leave_bed()
 	_to = p

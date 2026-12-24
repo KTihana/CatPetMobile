@@ -1,0 +1,30 @@
+extends Node
+## Script and drawing cost per frame. The phone target is 60 frames a second (16.6 ms).
+func _ready() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	State.fresh()
+	State.purchase("plus")
+	for k in [1, 5, 7]:
+		State.hatch(k)
+		State.cat().grown = 2
+	var all := ["home", "town", "decorate"]
+	for g in load("res://src/screens/games.gd").G: all.append("game:" + g[0])
+	for n in all:
+		await Main.me.go(n, null, true)
+		if Main.me.scr is Game: Main.me.scr.auto = true
+		await get_tree().create_timer(1.5).timeout
+
+		var worst := 0.0
+		var f := 0
+		var t0 := Time.get_ticks_usec()
+		var last := t0
+		while Time.get_ticks_usec() - t0 < 3000000:
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			worst = maxf(worst, (now - last) / 1000.0)
+			last = now
+			f += 1
+		print("%-14s %4d fps  slowest frame %.0f ms  draws %d  triangles %dk" % [n, f / 3, worst, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	print("memory %d MB, video %d MB" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576])
+	get_tree().quit()

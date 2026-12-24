@@ -112,6 +112,9 @@ func send(k: int) -> void:
 		await get_tree().create_timer(0.8).timeout
 		for p in guests.values(): if is_instance_valid(p): emote(p, [k, 0, 1].pick_random())
 func emote(p: Pet, k: int) -> void:
+	if p != me and not met.has(guests.find_key(p)):          # still walking up: don't interrupt the hello
+		p.say(EMO[k], 1.6)
+		return
 	p.stop()
 	p.do(["happy", "bat", "pounce", "wave"][k], ["happy", "wide", "wide", "happy"][k], 2.5)
 	p.talk(["happy", "chirp", "ask", "hi"][k])

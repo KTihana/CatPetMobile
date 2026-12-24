@@ -67,7 +67,7 @@ func drop() -> void:
 		Sfx.play("lose")
 		cat.meow("sad")
 		cat.mood = "sad"
-		return over("Splat!")
+		over("Splat!"); return
 	if over_ < 0.11 + 0.01 * minf(combo, 5):
 		hit_combo()
 		cp = c0

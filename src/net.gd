@@ -74,7 +74,8 @@ func _process(dt: float) -> void:
 		var ip := udp.get_packet_ip()
 		var prt := udp.get_packet_port()
 		if b.size() > 1500: continue
-		_read(JSON.parse_string(b.get_string_from_utf8()), ip, prt)
+		var js := JSON.new()                     # quiet about rubbish, unlike parse_string
+		if js.parse(b.get_string_from_ascii()) == OK: _read(js.data, ip, prt)
 	var now := Time.get_ticks_msec()
 	for id in peers.keys():
 		if now - peers[id].last > 6000: _drop(id)
