@@ -7,6 +7,8 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 vec3 lin(vec3 c) { return c; }
 float puff(vec2 p) { float d = length(p * vec2(0.8, 1.4)) - 0.16; d = min(d, length(p - vec2(0.17, -0.03)) - 0.11); d = min(d, length(p + vec2(0.18, 0.03)) - 0.10); return max(d, -p.y - 0.09); }
 float step_aa(float d) { float w = fwidth(d) + 0.0005; return smoothstep(-w, w, d); }
+// Watercolour washes: soft steps with a wandering edge
+float wash(float v, float x) { v += 0.16 * sin(x * 4.1 + v * 1.7) + 0.07 * sin(x * 11.0 - v * 3.0); float f = floor(v); return f + smoothstep(0.15, 0.95, v - f); }
 vec3 stars(vec2 p, vec3 c, float amt) {
 	for (int i = 0; i < 2; i++) { float s = 11.0 + float(i) * 9.0; vec2 g = floor(p * s), f = fract(p * s) - 0.5; float h = hash(g + float(i) * 17.0);
 		if (h > 0.72) { float tw = 0.7 + 0.3 * sin(TIME * (1.0 + h * 3.0) + h * 40.0); vec2 a = abs(f - vec2(hash(g + 2.0), hash(g + 5.0)) * 0.6 + 0.3); float r = (h - 0.70) * 0.42 * tw; c = mix(c, vec3(1.0, 0.96, 0.85), (1.0 - step_aa(a.x + a.y + a.x * a.y * 14.0 - r)) * amt); } }
@@ -16,7 +18,7 @@ vec3 planet(vec2 p, vec3 c, vec3 col, vec3 dk, float r) { float d = length(p) - 
 void fragment() {
 	vec2 p = vec2((UV.x - 0.5) * aspect, 1.0 - UV.y) / zoom; float y = p.y; vec3 c;
 	if (kind == 6) {
-		float b = floor(clamp(y, 0.0, 1.2) * 7.0) / 7.0; c = mix(lin(vec3(0.42, 0.25, 0.60)), lin(vec3(0.10, 0.08, 0.26)), clamp(b * 1.25, 0.0, 1.0));
+		float b = wash(clamp(y, 0.0, 1.2) * 5.0, p.x) / 5.0; c = mix(lin(vec3(0.42, 0.25, 0.60)), lin(vec3(0.10, 0.08, 0.26)), clamp(b * 1.25, 0.0, 1.0));
 		for (int i = 0; i < 3; i++) { float fi = float(i); float w = y - (0.52 + fi * 0.13 + 0.07 * sin(p.x * 3.0 + TIME * 0.12 + fi * 2.0) + 0.03 * sin(p.x * 9.0 - TIME * 0.2)); c = mix(c, c * 1.0 + lin(vec3(0.22, 0.52 - fi * 0.1, 0.52 + fi * 0.12)) * 0.55, (1.0 - step_aa(abs(w) - 0.045)) * 0.8); }
 		c = stars(p + vec2(scroll * 0.2, 0.0), c, 1.0);
 		vec2 a = p - vec2(-0.30 * aspect + 0.03 * sin(TIME * 0.05), 0.74); float ring = abs(length(a * mat2(vec2(0.95, 0.30), vec2(-0.9, 2.8))) - 0.21) - 0.014;
@@ -26,7 +28,7 @@ void fragment() {
 	} else {
 		vec3 dt = lin(vec3(0.50, 0.77, 0.99)), db = lin(vec3(0.86, 0.96, 1.0)); if (kind != 0) { float g = kind == 5 ? 0.62 : kind == 1 ? 0.92 : 0.80; dt = mix(dt, lin(vec3(0.66, 0.70, 0.84)), 0.7) * g; db = mix(db, lin(vec3(0.84, 0.85, 0.93)), 0.7) * g; }
 		vec3 nt = lin(vec3(0.12, 0.13, 0.32)), nb = lin(vec3(0.33, 0.28, 0.56)); vec3 st = lin(vec3(0.55, 0.45, 0.80)), sb = lin(vec3(1.0, 0.70, 0.58));
-		float b = floor(clamp(y, 0.0, 1.0) * 6.0 + 0.5) / 6.0; vec3 dc = mix(db, dt, b), nc = mix(nb, nt, b), sc = mix(sb, st, b); c = mix(nc, dc, day); if (kind < 2) c = mix(c, sc, dusk * 0.85);
+		float b = clamp(wash(clamp(y, 0.0, 1.0) * 4.0 + 0.5, p.x) / 4.0, 0.0, 1.0); vec3 dc = mix(db, dt, b), nc = mix(nb, nt, b), sc = mix(sb, st, b); c = mix(nc, dc, day); if (kind < 2) c = mix(c, sc, dusk * 0.85);
 		if (kind < 2) c = stars(p, c, clamp(1.0 - day * 1.6, 0.0, 1.0) * (kind == 0 ? 1.0 : 0.4));
 		if (kind < 2) { vec2 s = p - vec2(0.27 * aspect, 0.55 + 0.27 * max(day, 1.0 - day * 2.0)); if (day > 0.4) { c = mix(mix(c, vec3(1.0, 0.95, 0.75), 0.35), c, step_aa(length(s) - 0.12)); c = mix(lin(vec3(1.0, 0.90, 0.50)), c, step_aa(length(s) - 0.08)); } else { float m = max(length(s) - 0.08, 0.075 - length(s - vec2(0.045, 0.025))); c = mix(lin(vec3(1.0, 0.97, 0.82)), c, step_aa(m)); } }
 		int nc2 = kind == 0 ? 3 : 6; vec3 cl = mix(lin(vec3(0.34, 0.32, 0.55)), kind == 5 ? lin(vec3(0.50, 0.50, 0.66)) : kind == 0 ? vec3(1.0) : lin(vec3(0.93, 0.94, 0.99)), max(day, 0.12));

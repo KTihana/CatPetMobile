@@ -35,6 +35,17 @@ func _ready() -> void:
 	dialogs = UI.full(Control.new())
 	dialogs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(dialogs)
+	var pl := CanvasLayer.new()              # paper grain over the 3D picture, under every button
+	pl.layer = -1
+	add_child(pl)
+	var paper := ColorRect.new()
+	var pm := ShaderMaterial.new()
+	pm.shader = load("res://shaders/paper.gdshader")
+	pm.set_shader_parameter("grain", load("res://assets/models/paper.png"))
+	paper.material = pm
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.full(paper)
+	pl.add_child(paper)
 	fade = ColorRect.new()
 	fade.color = UI.INK
 	UI.full(fade)
@@ -82,9 +93,13 @@ func go(n: String, arg: Variant = null, quick := false) -> void:
 		scr.leave()
 		scr.queue_free()
 		scr = null
+		if Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) > 320e6:      # phones share this memory with everything else
+			await get_tree().process_frame
+			Data.trim()
 	Sfx.purr(false)
 	for d in dialogs.get_children() + toast_box.get_children(): d.queue_free()
 	State.set_tint(Color.WHITE)
+	State.light_mood(State.MOODS.afternoon)
 	scr = make(n, arg)
 	add_child(scr)
 	scr.setup()
@@ -121,11 +136,14 @@ func toast(t: String, ic := "", secs := 1.9) -> void:
 	var p := UI.panel(UI.row(([UI.image(ic, 64)] if ic != "" else []) + [l], 12))
 	p.add_theme_stylebox_override("panel", UI.box(UI.PAPER, 34, 6, 6, 24, 12))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.modulate.a = 0.0
 	toast_box.add_child(p)
 	await get_tree().process_frame
 	if not is_instance_valid(p): return
 	p.reset_size()
-	p.position = Vector2((top.size.x - p.size.x) / 2, 250 + UI.safe().y)
+	var ty: float = scr.toast_y if is_instance_valid(scr) and "toast_y" in scr else 250.0
+	p.position = Vector2((top.size.x - p.size.x) / 2, ty + UI.safe().y)
+	p.modulate.a = 1.0
 	UI.pop(p)
 	var tw := p.create_tween()
 	tw.tween_interval(secs)
@@ -153,13 +171,16 @@ func sheet(title: String, cancel := Callable(), wide := 900.0) -> VBoxContainer:
 		if cancel.is_valid(): cancel.call()
 	root.set_meta("cancel", close)
 	root.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.pressed: close.call())
+		if e is InputEventMouseButton and e.pressed: (root.get_meta("cancel") as Callable).call())
 	dialogs.add_child(root)
 	p.ready.connect(func(): pass)
 	(func(): if is_instance_valid(p): UI.pop(p)).call_deferred()
 	return col
 func close_sheet() -> void:
-	if dialogs.get_child_count(): dialogs.get_child(-1).queue_free()
+	if dialogs.get_child_count():
+		var d := dialogs.get_child(-1)
+		dialogs.remove_child(d)
+		d.queue_free()
 
 func ask(title: String, text: String, yes: String, cb: Callable, no := "Not now", danger := false) -> void:
 	var c := sheet(title)

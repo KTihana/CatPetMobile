@@ -4,7 +4,7 @@ var tab := 0
 var c: Cat3D
 var panel: Control
 func setup() -> void:
-	stage_room("wall_heart", "floor_carpet")
+	stage_room("wall_heart", "floor_wood")
 	aim(Vector3(0, 1.7, 6.4), Vector3(0, 0.38, 0), 42)
 	var r := Data.prop("rack", 1.5)
 	r.position = Vector3(-1.5, 0, -1.2)
@@ -12,8 +12,8 @@ func setup() -> void:
 	var m := Data.prop("mirror", 1.9)
 	m.position = Vector3(1.45, 0, -1.1)
 	add_child(m)
-	var d := Data.solid("cyl", "pink", Vector3(2.0, 0.12, 1.7))
-	d.position.y = 0.06
+	var d := Data.prop("pouf")
+	d.scale = Vector3(2.1, 2.0, 1.8)
 	add_child(d)
 	c = Cat3D.from_state(State.cat())
 	c.position.y = 0.12

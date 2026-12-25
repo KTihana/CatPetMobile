@@ -72,17 +72,91 @@ func _ready() -> void:
 	var total := 0
 	for id in Data.items: total += int(Data.items[id].price) if not (Data.items[id].cat in ["food", "fish"]) else 0
 	print("       everything costs %d coins, about %d light days" % [total, total / 70])
-	# purchases
+	# a save from before the overhaul
 	State.fresh()
 	State.hatch(0)
-	ok(State.max_cats() == 1, "free game: one cat")
-	State.purchase("plus")
-	ok(State.max_cats() == 3, "Plus: three cats")
-	for t in Data.THEMES:
-		State.purchase(t)
-		ok(State.pack_items(t).size() >= 8 and State.pack_items(t).all(func(i): return State.have(i) > 0), "%s gives its %d things" % [Data.THEMES[t], State.pack_items(t).size()])
-	State.load_game()
-	ok(State.s.plus and State.s.packs.size() == 6, "purchases survive a restart")
+	State.s.coins = 100
+	State.s.inv.merge({"shellpack": 1, "pl_cactus": 2, "crown": 1, "never_was": 3})
+	State.cat().wear = {"head": "crown", "back": "shellpack"}
+	State.s.toy = "toy_ufo"
+	State.s.room.floor = "floor_space"
+	State.s.room.things.append({"id": "cauldron", "x": 0, "z": 0, "r": 0})
+	State.s.set.mic = true
+	State.s.ver = 1
+	State.save_now()
+	ok(State.load_game() and int(State.s.coins) == 100 + 220 + 70, "old save: removed things paid back (%d coins)" % int(State.s.coins))
+	ok(State.cat().wear == {"head": "crown"} and State.s.toy == "toy_wand" and State.s.room.floor == "floor_wood" and State.s.room.things.size() == 1 and State.have("crown") == 1, "old save: kept things stay, nothing points at removed ones")
+	State.save_now()
+	ok(State.load_game() and int(State.s.coins) == 390, "paid back only once")
+	ok(State.max_cats() == 3, "room for three cats")
+	var c0 := int(State.s.coins)
+	ok(State.redeem(" meowMoney ") == 10000 and State.redeem("MEOWMONEY") == 10000 and State.redeem("meow") == 0 and int(State.s.coins) == c0 + 20000, "MEOWMONEY gives 10,000 every time, other codes nothing")
+	# a version 2 save knows nothing of friendship, stamps or the diary
+	State.fresh()
+	State.hatch(1)
+	State.cat().born = State.now() - 86400 * 10
+	State.cat().name = "Old Friend"
+	for k in ["bond", "known", "seen_grown", "pet_day", "pet_got"]: State.cat().erase(k)
+	for k in ["stamps", "diary", "tip"]: State.s.erase(k)
+	State.s.ver = 2
+	State.save_now()
+	ok(State.load_game() and State.cat().name == "Old Friend" and is_equal_approx(State.cat().bond, 60.0) and State.bond_level(State.cat()) == 4 and State.s.diary is Array and State.stamps().is_empty() and State.s.has("tip"), "version 2 save: ten days together already count as friendship %d" % State.bond_level(State.cat()))
+	State.save_now()
+	ok(State.load_game() and is_equal_approx(State.cat().bond, 60.0), "and count only once")
+	# friendship only grows
+	State.fresh()
+	var f0: Dictionary = State.hatch(0)
+	var lv := [State.bond_level(f0)]
+	var fell := 0
+	var hear := func(_c: Dictionary, l: int) -> void: lv.append(l)
+	State.bond_up.connect(hear)
+	for i in 900:
+		var was := float(f0.bond)
+		State.care(i % 6, [30.0, -30.0][i % 2], f0)
+		State.bond(f0, 1.0)
+		if f0.bond < was: fell += 1
+	State.bond_up.disconnect(hear)
+	ok(lv == range(1, 11) and fell == 0 and State.bond_part(f0) == 1.0, "friendship climbs 1 to 10, each level told once, never falls")
+	var b0 := float(f0.bond)
+	for i in 100: State.pet_bond(f0, 1.0)
+	ok(is_equal_approx(f0.bond, b0 + 8.0), "petting counts up to 8 a day")
+	ok(not State.discover(f0, "food", "food_nothing") and State.discover(f0, "food", State.fav(f0, "food")) and not State.discover(f0, "food", State.fav(f0, "food")), "a favourite is found once")
+	var nofav := []
+	for k in 8:
+		if not Data.items.has(State.FAVS[k][0]) or not Data.items.has(State.FAVS[k][1]): nofav.append(k)
+	ok(nofav.is_empty(), "all 8 cats have favourites that exist %s" % str(nofav))
+	# the card of the day
+	State.s.stamps = {"day": 0, "got": [], "full": 0}
+	var k0 := int(State.s.coins)
+	for i in 3: for w in ["feed", "play", "cuddle", "nonsense"]: State.stamp(w)
+	ok(int(State.s.coins) == k0 + 40 and State.s.stamps.full == 1, "three stamps pay 5, 5 and 30, once a day")
+	State.time_shift += 86400 * 5
+	ok(State.stamps().is_empty() and int(State.s.coins) == k0 + 40, "five days away: a fresh card, nothing lost")
+	State.time_shift = 0
+	for i in 300: State.remember("star", "Memory %d" % i)
+	ok(State.s.diary.size() <= 80 and State.s.diary[-1].text == "Memory 299", "the diary keeps the newest %d" % State.s.diary.size())
+	# clothes make the cat
+	var by := {}
+	for id in Data.items:
+		var it: Dictionary = Data.items[id]
+		if it.get("theme", "") in State.STYLES and it.cat in Data.SLOTS: by.get_or_add(it.theme, {}).get_or_add(it.cat, id)
+	var names := []
+	var dull := []
+	for th in State.STYLES:
+		var wr: Dictionary = by.get(th, {})
+		var pe: Dictionary = State.persona({"wear": wr, "kind": 0})
+		if pe.main != th: dull.append(th)
+		names.append(pe.name)
+	ok(dull.is_empty() and State.persona({"wear": {}, "kind": 0}).main == "", "each style gives its own manner: %s %s" % [names, dull])
+	var mixed := {}
+	for a in State.STYLES: for b in State.STYLES:
+		if a == b: continue
+		var wr := {}
+		var sl: Array = by.get(a, {}).keys()
+		for i in sl.size(): wr[sl[i]] = by[a][sl[i]] if i % 2 == 0 or not by.get(b, {}).has(sl[i]) else by[b][sl[i]]
+		var pe: Dictionary = State.persona({"wear": wr, "kind": 0})
+		if pe.second != "": mixed[pe.name] = 1
+	ok(mixed.size() >= 3, "mixed outfits blend: %s" % str(mixed.keys()))
 	# postcards
 	State.cat().wear = {"head": "crown", "back": "wings_bat"}
 	State.cat().name = "Šapica <3"
@@ -90,11 +164,15 @@ func _ready() -> void:
 	var r: Dictionary = State.read_postcard("Look! " + code + " cute?")
 	ok(r.get("name") == "Šapica <3" and r.wear.head == "crown" and r.kind == 0, "postcard there and back (%d letters)" % code.length())
 	var fooled := 0
+	var same := r.duplicate(true)
+	same.erase("born")
 	for i in 4000:
 		var b := code.to_utf8_buffer()
 		for k in 1 + i % 3: b[4 + randi() % (b.size() - 4)] = [48, 65, 97, 45, 95, 122].pick_random()
 		var t := b.get_string_from_utf8()
-		if t != code and not State.read_postcard(t).is_empty(): fooled += 1
+		var got: Dictionary = State.read_postcard(t) if t != code else {}
+		got.erase("born")
+		if not got.is_empty() and got != same: fooled += 1        # the last letter has spare bits: same card, no harm
 	ok(fooled == 0, "4,000 damaged postcards: %d accepted" % fooled)
 	for v in [null, 5, [], [1, 2, 3, 4, 5, 6, 7], [1.0, 2.0, 99.0, -5.0, "x".repeat(900), ["crown", "crown", {}, [], null], 1e30, []], {"a": 1}]: State.clean_card(v)
 	var odd: Dictionary = State.clean_card([1.0, 2.0, 99.0, -5.0, "\n\t", ["food_cake", "crown"], 5.0])
@@ -102,19 +180,6 @@ func _ready() -> void:
 	# weather reading
 	State.read_weather({"current": {"temperature_2m": -3.4, "weather_code": 73}, "daily": {"sunrise": ["2026-12-21T07:36"], "sunset": ["2026-12-21T16:11"]}})
 	ok(State.weather() == 3 and State.cold() and int(State.s.wx.rise) == 456, "weather reply understood: snow, cold, sunrise 7:36")
-	# voice: does the pitch finder hear a sung note?
-	var worst := 0.0
-	for hz in [110.0, 165.0, 220.0, 330.0, 440.0, 620.0]:
-		var x := PackedFloat32Array()
-		for i in 512: x.append(sin(TAU * hz * i / 11025.0) + 0.4 * sin(TAU * hz * 2 * i / 11025.0) + randf_range(-0.05, 0.05))
-		worst = maxf(worst, absf(Phone._find_pitch(x, 11025.0) / hz - 1))
-	ok(worst < 0.05, "pitch finder within %.1f%% on six notes" % (worst * 100))
-	# colour names
-	var CV: Script = load("res://src/camview.gd")
-	var cn := {"red": Color("c8282d"), "green": Color("3a8a45"), "blue": Color("2f62c4"), "yellow": Color("f2c928"), "orange": Color("f07f22"), "purple": Color("7b3fc0"), "white": Color("f4f4f0"), "pink": Color("ef7fb4")}
-	var miss := []
-	for k in cn: if CV.name_of(cn[k]) != k: miss.append([k, CV.name_of(cn[k])])
-	ok(miss.is_empty(), "colour names right %s" % str(miss))
 	# every item can be shown
 	var lack := []
 	for id in Data.items: if UI.icon(id) == null: lack.append(id)

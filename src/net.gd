@@ -5,6 +5,8 @@ const PORT := 47810
 signal peer_joined(id)
 signal peer_left(id)
 signal emote(id, k)
+signal duel(id, what, a, b)       # Paw Duel: what happened, sender's points, receiver's points
+signal invited(id)               # they would like a duel
 var peers := {}          # id -> {card, ip, port, last, x, z}
 var on := false
 var udp: PacketPeerUDP
@@ -16,6 +18,9 @@ var pos := Vector2.ZERO
 var extra: Array = []    # addresses joined by code
 
 func local_ip() -> String:
+	for f in IP.get_local_interfaces():                # the Wi-Fi first: mobile data can look like a home network too
+		if String(f.name).begins_with("wlan") or f.name == "en0":
+			for a: String in f.addresses: if a.count(".") == 3 and not a.begins_with("169.254."): return a
 	for a in IP.get_local_addresses():
 		if a.begins_with("192.168.") or a.begins_with("10."): return a
 		if a.begins_with("172.") and a.get_slice(".", 1).to_int() in range(16, 32): return a
@@ -52,6 +57,8 @@ func join(c: String) -> bool:
 	_t = 0
 	return true
 func send_emote(k: int) -> void: _all({"k": "e", "e": k})
+func send_duel(id: String, what: int, a: int, b: int) -> void: if on and peers.has(id): _put(peers[id].ip, peers[id].port, {"k": "d", "w": what, "a": a, "b": b})
+func invite(id: String) -> void: if on and peers.has(id): _put(peers[id].ip, peers[id].port, {"k": "i"})
 func _put(ip: String, prt: int, d: Dictionary) -> void:
 	d.g = "catpet1"
 	d.id = str(int(State.s.id))
@@ -101,5 +108,10 @@ func _read(d: Variant, ip: String, prt: int) -> void:
 				_t = 0
 		"e":
 			if peers.has(id) and d.get("e") is float: emote.emit(id, clampi(int(d.e), 0, 3))
+		"d":
+			if peers.has(id) and d.get("w") is float and d.get("a") is float and d.get("b") is float:
+				peers[id].last = Time.get_ticks_msec()
+				duel.emit(id, clampi(int(d.w), 0, 7), clampi(int(d.a), 0, 7), clampi(int(d.b), 0, 7))
+		"i": if peers.has(id): invited.emit(id)
 		"bye":
 			if peers.has(id): _drop(id)

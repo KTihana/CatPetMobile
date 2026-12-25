@@ -1,28 +1,25 @@
 extends Node
-## Shared tables, colours and 3D models. Models are built on first use from assets/meshes.bin.
+## Shared tables, colours and 3D models. Models live in assets/models and load on first use.
 var d: Dictionary
 var items := {}            # id -> item
 var by_cat := {}           # category -> [ids]
+var gone := {}             # id -> price of things no longer in the game
 var ramps := {}            # name -> [light, base, dark] Colors
 var cats: Array
 var stages := {}
-var _index: Dictionary
-var _bin: PackedByteArray
 var _mesh := {}
-var _cat_mesh := {}
 var prop_mat: ShaderMaterial
 var line_mat: ShaderMaterial
-var cat_line: ShaderMaterial
 const STAGES := ["kitten", "teen", "adult"]
 const SLOTS := ["head", "face", "neck", "back", "body"]
 const THEMES := {"space": "Starlight Pack", "spooky": "Moonlit Spooky Pack", "cutesy": "Sweetheart Pack", "comfy": "Cosy Pack", "plants": "Garden Pack", "fancy": "Fancy Pack"}
 
 func _init() -> void:
 	d = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data.json"))
-	_index = JSON.parse_string(FileAccess.get_file_as_string("res://assets/meshes.json"))
-	_bin = FileAccess.get_file_as_bytes("res://assets/meshes.bin")
 	cats = d.cats
+	gone = d.get("gone", {})
 	stages = d.stages
+	if FileAccess.file_exists("res://assets/models/looks.json"): looks = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/looks.json"))
 	for k in d.ramps:
 		ramps[k] = [Color(d.ramps[k][0]), Color(d.ramps[k][1]), Color(d.ramps[k][2])]
 	for it in d.items:
@@ -35,94 +32,84 @@ func _init() -> void:
 			img.set_pixel(i, s, ramps[d.order[i]][s])
 	line_mat = ShaderMaterial.new()
 	line_mat.shader = load("res://shaders/outline.gdshader")
-	cat_line = line_mat.duplicate()
-	cat_line.set_shader_parameter("smooth_custom", false)
 	prop_mat = ShaderMaterial.new()
 	prop_mat.shader = load("res://shaders/prop.gdshader")
 	prop_mat.set_shader_parameter("ramps", ImageTexture.create_from_image(img))
 	prop_mat.next_pass = line_mat
 
+## Painted models from Blender: assets/models/<id>.glb with paint_<id>.png.
+var _models := {}
+func has_model(id: String) -> bool: return ResourceLoader.exists("res://assets/models/%s.glb" % id)
+func model(id: String) -> Dictionary:             # {mesh, skin, rest: bone -> Transform3D, bones, parents}
+	if _models.has(id): return _models[id]
+	var s: Node = (load("res://assets/models/%s.glb" % id) as PackedScene).instantiate()
+	var mi: MeshInstance3D = s if s is MeshInstance3D else s.find_children("*", "MeshInstance3D", true, false)[0]
+	var o := {"mesh": mi.mesh, "skin": mi.skin}
+	var sk := s.find_children("*", "Skeleton3D", true, false)
+	if sk.size():
+		var k: Skeleton3D = sk[0]
+		o.bones = []
+		o.parents = []
+		o.rest = []
+		for i in k.get_bone_count():
+			o.bones.append(k.get_bone_name(i))
+			o.parents.append(k.get_bone_parent(i))
+			o.rest.append(k.get_bone_rest(i))
+	s.free()
+	_models[id] = o
+	return o
+var ink_skin: ShaderMaterial
+var ink_packed: ShaderMaterial
+func ink(skinned: bool, width := 0.0036) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/ink.gdshader")
+	m.set_shader_parameter("packed", not skinned)
+	m.set_shader_parameter("width", width)
+	return m
+var _paints := {}
+## Lets go of models and paintings nobody is showing; they load again when needed.
+func trim() -> void:
+	_models.clear()
+	_paints.clear()
+## The paint of a model; gloss and glow come from assets/models/looks.json.
+func paint(id: String, tex := "", skinned := false) -> ShaderMaterial:
+	var key := "%s|%s|%s" % [id, tex, skinned]
+	if _paints.has(key): return _paints[key]
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/painted.gdshader")
+	m.set_shader_parameter("paint", load("res://assets/models/paint_%s.png" % (tex if tex != "" else id)))
+	var k: Dictionary = looks.get(tex if tex != "" else id, {})
+	for q in k: if q != "ink": m.set_shader_parameter(q, k[q])
+	m.next_pass = ink(skinned, float(k.get("ink", 0.0034 if skinned else 0.0026)))
+	_paints[key] = m
+	return m
+var looks := {}
 func col(n: String, s := 1) -> Color: return ramps[n][s]
 func lin(n: String, s := 1) -> Vector3:
 	var c: Color = ramps[n][s]
 	return Vector3(c.r, c.g, c.b)
 func ramp3(n: String) -> PackedVector3Array: return PackedVector3Array([lin(n, 0), lin(n, 1), lin(n, 2)])
 func item_name(id: String) -> String: return items[id].name if items.has(id) else id
-func has_mesh(id: String) -> bool: return _index.has(id)
-func bounds(id: String) -> AABB:
-	var m: Dictionary = _index[id]
-	var lo := Vector3(m.lo[0], m.lo[1], m.lo[2])
-	return AABB(lo, Vector3(m.hi[0], m.hi[1], m.hi[2]) - lo)
-
-func _v3(o: int, n: int) -> PackedVector3Array: return _bin.slice(o, o + n * 12).to_vector3_array()
-func _f(o: int, n: int) -> PackedFloat32Array: return _bin.slice(o, o + n * 4).to_float32_array()
-func _i(o: int, n: int) -> PackedInt32Array: return _bin.slice(o, o + n * 4).to_int32_array()
-
-func mesh(id: String) -> ArrayMesh:
-	if _mesh.has(id): return _mesh[id]
-	var m: Dictionary = _index[id]
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = _v3(m.pos, m.n)
-	a[Mesh.ARRAY_NORMAL] = _v3(m.nrm, m.n)
-	a[Mesh.ARRAY_TEX_UV] = _bin.slice(m.uv, m.uv + int(m.n) * 8).to_vector2_array()
-	a[Mesh.ARRAY_CUSTOM0] = _f(m.sn, int(m.n) * 3)
-	a[Mesh.ARRAY_INDEX] = _i(m.idx, m.i)
-	var r := ArrayMesh.new()
-	r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	r.surface_set_material(0, prop_mat)
-	_mesh[id] = r
-	return r
+func has_mesh(id: String) -> bool: return has_model(id)
+func bounds(id: String) -> AABB: return (model(id).mesh as ArrayMesh).get_aabb() if has_model(id) else AABB()
 
 func prop(id: String, sc := 1.0) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
-	n.mesh = mesh(id)
+	if has_model(id):
+		n.mesh = model(id).mesh
+		n.material_override = paint(id)
+		preload("res://src/live.gd").add(n, id)
+	else: push_error("No model called " + id)
 	n.scale = Vector3.ONE * sc
 	return n
 
+## Clothes on their own, for shops and presents: cut to size, or in the grown-up fit.
+func worn(id: String) -> String: return id if has_model(id) else id + "_adult_std"
 ## A prop with its own material, for flashes and tints.
 func prop_tinted(id: String, sc := 1.0) -> MeshInstance3D:
 	var n := prop(id, sc)
-	n.material_override = prop_mat.duplicate()
+	n.material_override = n.material_override.duplicate() if n.material_override else prop_mat.duplicate()
 	return n
-
-## The same model with some palette rows swapped.
-func recolored(id: String, swap: Dictionary, sc := 1.0) -> MeshInstance3D:
-	var a := mesh(id).surface_get_arrays(0)
-	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
-	for i in uv.size():
-		var k: String = d.order[int(uv[i].x + 0.5)] if int(uv[i].x + 0.5) < d.order.size() else ""
-		if swap.has(k): uv[i].x = d.order.find(swap[k])
-	a[Mesh.ARRAY_TEX_UV] = uv
-	var r := ArrayMesh.new()
-	r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	r.surface_set_material(0, prop_mat)
-	var n := MeshInstance3D.new()
-	n.mesh = r
-	n.scale = Vector3.ONE * sc
-	return n
-
-func cat_mesh(stage: String, variant: String) -> Dictionary:
-	var id := "cat_%s_%s" % [stage, variant]
-	if _cat_mesh.has(id): return _cat_mesh[id]
-	var m: Dictionary = _index[id]
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = _v3(m.pos, m.n)
-	a[Mesh.ARRAY_NORMAL] = _v3(m.nrm, m.n)
-	a[Mesh.ARRAY_CUSTOM0] = _f(m.cu, int(m.n) * 4)
-	a[Mesh.ARRAY_BONES] = _i(m.bone, int(m.n) * 4)
-	a[Mesh.ARRAY_WEIGHTS] = _f(m.wt, int(m.n) * 4)
-	a[Mesh.ARRAY_INDEX] = _i(m.idx, m.i)
-	var r := ArrayMesh.new()
-	r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	var f := _f(m.inv, int(m.bones) * 12)
-	var sk := Skin.new()
-	for b in int(m.bones):
-		var o := b * 12
-		sk.add_bind(b, Transform3D(Vector3(f[o], f[o + 1], f[o + 2]), Vector3(f[o + 3], f[o + 4], f[o + 5]), Vector3(f[o + 6], f[o + 7], f[o + 8]), Vector3(f[o + 9], f[o + 10], f[o + 11])))
-	_cat_mesh[id] = {"mesh": r, "skin": sk, "bones": int(m.bones)}
-	return _cat_mesh[id]
 
 const SURF := {"wall_stripe": [0, "pink", 0, "white", 0, "pink", 1], "wall_heart": [1, "pink", 0, "pink", 1, "white", 0], "wall_night": [2, "navy", 1, "yellow", 1, "gold", 1], "wall_leaf": [3, "mint", 0, "green", 0, "mint", 1], "wall_ging": [4, "sky", 0, "blue", 0, "sky", 1], "wall_bat": [5, "plum", 1, "plum", 0, "plum", 2], "wall_grid": [6, "cream", 0, "sky", 0, "sky", 1], "wall_lilac": [7, "lilac", 0, "white", 0, "lilac", 1], "wall_snow": [8, "red", 1, "white", 0, "red", 0], "wall_brick": [9, "rust", 0, "rust", 1, "cream", 1], "wall_paint": [10, "cream", 0, "cream", 0, "cream", 0],
 	"floor_wood": [20, "wood", 0, "wood", 1, "brown", 1], "floor_check": [21, "white", 0, "pink", 0, "pink", 0], "floor_tile": [22, "mint", 1, "mint", 0, "mint", 0], "floor_carpet": [23, "lilac", 1, "lilac", 0, "purple", 0], "floor_stone": [24, "grey", 1, "grey", 0, "grey", 2], "floor_dark": [20, "dkwood", 1, "dkwood", 0, "dkwood", 2], "floor_grass": [25, "green", 1, "lime", 1, "lime", 1], "floor_space": [26, "night", 1, "night", 0, "sky", 0]}
@@ -136,6 +123,34 @@ func surface(id: String, shade := 1.0) -> ShaderMaterial:
 	m.set_shader_parameter("k", lin(s[5], s[6]))
 	m.set_shader_parameter("shade", shade)
 	return m
+
+## A painted floor or wall piece: rect in wall metres, so neighbouring pieces line up.
+var tiles := {}
+func tiled(id: String, r: Rect2) -> MeshInstance3D:
+	if tiles.is_empty(): tiles = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/tiles.json"))
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	var k: float = 1.0 / tiles[id]
+	var p := [Vector2(r.position.x, r.end.y), r.end, Vector2(r.end.x, r.position.y), r.position]
+	a[Mesh.ARRAY_VERTEX] = PackedVector3Array(p.map(func(v): return Vector3(v.x, v.y, 0)))
+	a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	a[Mesh.ARRAY_TEX_UV] = PackedVector2Array(p.map(func(v): return Vector2(v.x, -v.y) * k))
+	a[Mesh.ARRAY_COLOR] = PackedColorArray([Color(1, 0, 0), Color(1, 0, 0), Color(1, 0, 0), Color(1, 0, 0)])
+	a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	var n := MeshInstance3D.new()
+	n.mesh = m
+	var key := "tile|" + id
+	if not _paints.has(key):
+		var t := ShaderMaterial.new()
+		t.shader = load("res://shaders/painted.gdshader")
+		t.set_shader_parameter("paint", load("res://assets/models/tile_%s.png" % id))
+		_paints[key] = t
+	n.material_override = _paints[key]
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+func has_tile(id: String) -> bool: return ResourceLoader.exists("res://assets/models/tile_%s.png" % id)
 
 ## Flat rectangle with UVs in room units.
 func quad(w: float, h: float, mat: Material, uv_unit := true) -> MeshInstance3D:

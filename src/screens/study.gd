@@ -24,12 +24,14 @@ func setup() -> void:
 	c.position = Vector3(0, 0.12, 0.5)
 	add_child(c)
 	c.play("desk", 0)
-	var stool := Data.solid("cyl", "pink", Vector3(0.9, 0.12, 0.8))
-	stool.position = Vector3(0, 0.06, 0.45)
+	var stool := Data.prop("pouf")
+	stool.scale = Vector3(1.0, 2.0, 0.85)
+	stool.position = Vector3(0, 0, 0.45)
 	add_child(stool)
 	for p in [["desk", 0, 0, 1.15, 1.35], ["laptop", 0.72, 0.45, 1.1, 1.5], ["notebook", -0.05, 0.45, 1.25, 1.5], ["bookpile", -0.95, 0.45, 1.1, 1.5], ["mug", -0.55, 0.45, 1.2, 1.5]]:
 		var n := Data.prop(p[0], p[4])
 		n.position = Vector3(p[1], p[2], p[3])
+		n.rotation.y = {"laptop": 0.5, "bookpile": 0.35, "mug": -0.5}.get(p[0], 0.0)
 		add_child(n)
 	var w2 := State.weather()
 	Sfx.rain(w2 == 2 or w2 == 5)
@@ -116,6 +118,7 @@ func tick(dt: float) -> void:
 			ends = State.now() + total
 			bar.add_theme_stylebox_override("fill", UI.box(UI.MINT, 22, 6, 0, 0, 0))
 		else:
+			st = 0
 			Sfx.play("bell")
 			Sfx.buzz(200)
 			Main.me.go("study")

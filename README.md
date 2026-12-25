@@ -1,5 +1,5 @@
 # Cat Pet for phones
-A cel-shaded cat that lives on your phone. Free game for Android and iPhone; it also runs on Windows for development. The why and the business side are in [PLAN.md](PLAN.md).
+A hand-drawn-looking 3D cat that lives on your phone, with shops, a town and four mini games. Free game for Android and iPhone; it also runs on Windows for development. The why and the business side are in [PLAN.md](PLAN.md).
 
 ## Play it
 - **Windows:** open `dist/CatPet.exe`. The mouse is your finger.
@@ -11,10 +11,8 @@ A cel-shaded cat that lives on your phone. Free game for Android and iPhone; it 
 ### Keys on Windows
 | Key | Stands in for |
 |---|---|
-| Arrow keys | Tilting |
-| R | Shaking or swinging |
-| V | Voice |
-| C | Clapping, while the microphone is on |
+| Arrow keys | Peeking round the room; moving in Icy Tower |
+| R | Shaking the treat box |
 | Paw Duel | Space and Down for one player, W and S for the other |
 
 ## Work on it
@@ -36,6 +34,8 @@ Open the project in Godot 4.7.2 and use **Project > Export**.
 | `src/` | The game. `src/screens/` one file per screen, `src/games/` one file per mini game |
 | `shaders/` | The cel shading |
 | `assets/` | Models, music, sounds and icons, all generated from the recipes in `tools/` |
+| `tools/blender/` | The models: sculpted in Python, unwrapped in Blender, then painted |
+| `tools/catalog/` | Every item's name, price and style. `python tools/curate.py` puts them in the game |
 | `tests/` | Automatic checks; see `tests/README.md` |
 | `evidence/` | Pictures from the running game |
 
@@ -43,4 +43,4 @@ Open the project in Godot 4.7.2 and use **Project > Export**.
 Make `src/games/NAME.gd` that extends `Game`, fill in `build`, `play` and `bot`, and add a line to the list in `src/screens/games.gd`.
 
 ## Credits
-Font: Lilita One, SIL Open Font License (`assets/fonts/OFL.txt`). Engine: Godot, MIT licence. Weather: Open-Meteo, CC BY 4.0. Art, music and sounds come from the original Cat Pet recipes.
+Font: Lilita One, SIL Open Font License (`assets/fonts/OFL.txt`). Engine: Godot, MIT licence. Weather: Open-Meteo, CC BY 4.0. Models and paint are original, made by the recipes in `tools/blender/`. Music and sounds come from the original Cat Pet recipes.

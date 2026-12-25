@@ -4,14 +4,15 @@ func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	State.fresh()
-	State.purchase("plus")
 	for k in [1, 5, 7]:
 		State.hatch(k)
 		State.cat().grown = 2
-	var all := ["home", "town", "decorate"]
+	var all := ["home", "town", "decorate", "wear", "study"]
 	for g in load("res://src/screens/games.gd").G: all.append("game:" + g[0])
-	for n in all:
-		await Main.me.go(n, null, true)
+	for i in 3: all.append("shop:%d" % i)
+	for n: String in all:
+		if n.begins_with("shop:"): await Main.me.go("shop", int(n.get_slice(":", 1)), true)
+		else: await Main.me.go(n, null, true)
 		if Main.me.scr is Game: Main.me.scr.auto = true
 		await get_tree().create_timer(1.5).timeout
 
@@ -25,6 +26,6 @@ func _ready() -> void:
 			worst = maxf(worst, (now - last) / 1000.0)
 			last = now
 			f += 1
-		print("%-14s %4d fps  slowest frame %.0f ms  draws %d  triangles %dk" % [n, f / 3, worst, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+		print("%-14s %4d fps  slowest frame %.0f ms  draws %d  triangles %dk" % [n, f / 3, worst, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000], "  video %d MB" % (Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576))
 	print("memory %d MB, video %d MB" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576])
 	get_tree().quit()

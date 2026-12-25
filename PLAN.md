@@ -1,6 +1,6 @@
 # Cat Pet for phones: the new plan
 
-**In one line:** Cat Pet stops being a €28 gadget and becomes a free iPhone and Android game, drawn in live cel-shaded 3D. It also runs on Windows, for development.
+**In one line:** Cat Pet stops being a €28 gadget and becomes a free iPhone and Android game, drawn in live 3D that looks inked and painted by hand. It also runs on Windows, for development.
 
 ## Why change
 | | Handheld | Phone app |
@@ -29,22 +29,20 @@ A **Retro pixels** switch in Settings keeps the old chunky look for people who l
 ## Made for a phone, not squeezed onto one
 | Phone feature | How the game uses it | On Windows |
 |---|---|---|
-| **Touch** | Stroke along the fur, scrub, drag food and toys, drop furniture where you like, flick to jump | Mouse |
-| **Two or more fingers** | Paw Duel and Puck Paws for two on one phone, chords in Beat Paws | Keyboard, one side each |
-| **Tilt** | Peek around the room in 3D; steer Snow Slope, Catch Cafe, Star Tower, Marble Maze and Plate Party; look around in Lost and Found | Arrow keys |
-| **Shake** | Rattle the treat box and the cat comes running; shake too much and it gets dizzy; Treat Heist and Plush Drop are played by shaking | R key |
-| **Swing** | Flick the phone like a rod to cast in Fishing | Hold and let go |
-| **Microphone** | Sing or talk and your cat answers in your rhythm and pitch; clap to call it; blow it dry after a bath; shout to flap in Moon Glide; sing to fly in Meow Choir | PC microphone, or the V key |
-| **Camera** | Put your cat in your real room and take its photo; Colour Hunt: "show me something red" earns a gift | Webcam if found, or a painted test room |
-| **Vibration** | Feel it purr, land, smash and get a bite | None |
+| **Touch** | Stroke along the fur, scrub in the bath, drag toys, drop furniture where you like, swipe in the games | Mouse |
+| **Two fingers** | Paw Duel for two on one phone | Keyboard, one side each |
+| **Tilt** | Peek around the room in 3D | Arrow keys |
+| **Shake** | Rattle the treat box and the cat comes running | R key |
+| **Camera** | Put your cat in your real room and take its photo | Webcam if found, or a painted test room |
+| **Vibration** | Feel it purr and land | None |
 | **Clock and weather** | Real day, night and local weather | Same |
 
-Camera and microphone are optional and ask first. Sound and pictures are used on the spot, never sent anywhere, and a photo is saved only when you press the button. Every feature also has a plain touch way to play.
+The camera is optional and asks first. Pictures are never sent anywhere, and a photo is saved only when you press the button. The microphone isn't used.
 
 ## Carried over
 - All 8 cats, 3 ages, personalities, and the quiz and comet opening. Rare cats still come 1 time in 20.
-- The 3D source of every cat, hat, sofa, plant, shop and shopkeeper.
-- All 15 mini games, redesigned for touch, plus 15 new ones made for a phone (30 in all).
+- Four mini games, made deep instead of many: Crashy Cats, Icy Tower, Zoomies and Paw Duel.
+- The ideas behind the cats, rooms and shops. Every model has been sculpted and painted again for version 2.
 - Every tune, meow and sound recipe, re-recorded at higher quality.
 - Needs, grumpiness and the fish cracker. The cat still can't die, leave or get sick.
 - Coins, prices, the soft daily limit, day and night, weather, space sky, study mode, town, Glagolitic words and the secret goodbye code.
@@ -52,16 +50,20 @@ Camera and microphone are optional and ask first. Sound and pictures are used on
 ## Dropped, and why
 - **Firmware, wiring, battery, radio link, set-up Wi-Fi page:** no device.
 - **Step counting:** phones need a health permission for it. Not worth asking for at launch.
-- **Helmets that copied real racing drivers, and names nodding to films:** fine for five friends, a legal risk in a shop. They have new colours and names.
+- **26 of the 30 mini games, and the microphone games:** fewer things, done better.
+
+**Watch out:** version 2 brings back the five helmets with real racing drivers' names and colours, because the testers asked for them. That's fine among friends. Get permission or change them before a store release. The same goes for the names Icy Tower and Crashy Cats.
 
 ## How it earns
 **Free game, one honest unlock, optional theme packs.**
 
 | | Price | What you get |
 |---|---|---|
-| **Cat Pet** | Free | The whole game: every cat, all 30 games, every item earnable with coins |
-| **Cat Pet Plus** | €4.99 once | Two more cats living at home at the same time, and any future Plus extras |
-| **Theme packs** (6) | €1.99 each | Every item of one theme at once, instead of saving coins |
+| **Cat Pet** | Free | The whole game: every cat, all four games, every item earnable with coins |
+| **Cat Pet Plus** | €4.99 once | To be decided: while the shop is hidden, everyone can keep three cats |
+| **Theme packs** | €1.99 each | Every item of one style at once, instead of saving coins |
+
+The real-money shop is hidden in version 2 while the game is being tested.
 
 **Not doing:** adverts, random boxes, selling coins, energy timers, subscriptions, or reminders that guilt you. The pet suits children, and those would mean ad tracking, stricter family rules and a worse game. It also breaks the promise that your cat never punishes you.
 
@@ -85,13 +87,13 @@ These are sums, not a forecast. If 2 in 100 players buy Plus (my assumption), co
 4. **Google's test rule.** New personal accounts need 12 testers opted in for 14 days in a row before release.
 5. **A Mac.** Apple's tools only run on one. A rented cloud Mac is enough.
 6. **Payments.** The in-game shop is finished and works with test purchases. The real Apple and Google payment add-ons go in once the accounts and products exist.
-7. **Age and privacy forms.** The answers are short: no account, no adverts, no tracking, saves stay on the phone; camera and microphone are used only on the device.
+7. **Age and privacy forms.** The answers are short: no account, no adverts, no tracking, saves stay on the phone; the camera is used only on the device.
 8. **The name.** Check "Cat Pet" for clashes; it's very generic. Have a second name ready.
 
 ## How it's built
 - **Godot 4.7**, one project for iPhone, Android and Windows. Free, with no royalties.
-- `tools/` turns the original Blender recipes into 3D models, and the original note tables into music.
-- `src/` is the game. `src/games/` holds the 30 mini games. `shaders/` draws the cel shading.
+- `tools/blender/` sculpts, unwraps and paints the models. `tools/make_audio.py` turns the original note tables into music.
+- `src/` is the game. `src/games/` holds the four mini games. `shaders/` draws the cel shading.
 - Portrait first. On Windows the mouse is the finger, plus keyboard shortcuts.
 - Speed target: 60 frames a second on a mid-range phone from 2021 or later.
 
