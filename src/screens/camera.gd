@@ -3,7 +3,7 @@ extends Screen
 var view: CamView
 var c: Cat3D
 var pose := 0
-var spot := Vector3(0, -0.75, -5.0)
+var spot := Vector3(0, -1.45, -5.0)
 var sc := 1.0
 var yaw := 0.0
 var moved := 0.0
@@ -77,7 +77,18 @@ func _unhandled_input(e: InputEvent) -> void:
 		sc = clampf(sc * (1.08 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.92), 0.35, 2.6)
 		place()
 	super(e)
+var posing := false
 func snap() -> void:
+	if posing or not c: return
+	posing = true
+	if pose == 0:                                    # no pose chosen: it strikes its own
+		var how: Array = State.photo_pose(State.cat())
+		c.play(how[0])
+		c.mood = how[1]
+		if State.persona(State.cat()).main == "y2k": c.emote("sparkle")
+		await get_tree().create_timer(0.5).timeout
+	posing = false
+	if not is_inside_tree(): return
 	Sfx.play("shutter")
 	Sfx.buzz(50)
 	ui.visible = false
@@ -88,7 +99,7 @@ func snap() -> void:
 	ui.visible = true
 	Main.me.toast_box.visible = true
 	Main.me.fade.color = Color(1, 1, 1, 0.9)
-	var tw := create_tween()
+	var tw := Main.me.create_tween()
 	tw.tween_property(Main.me.fade, "color:a", 0.0, 0.35)
 	tw.tween_callback(func(): Main.me.fade.color = Color(UI.INK, 0))
 	DirAccess.make_dir_recursive_absolute("user://photos")

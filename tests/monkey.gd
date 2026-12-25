@@ -7,11 +7,8 @@ func _ready() -> void:
 		if a.begins_with("--seed="): seed(a.trim_prefix("--seed=").to_int())
 	State.fresh()
 	State.hatch(randi() % 8)
-	State.s.set.mic = true
 	State.add_coins(5000)
-	State.purchase("plus")
 	State.hatch(3)
-	State.purchase("comfy")
 	Engine.time_scale = 2.0
 	Main.me.go("home", null, true)
 	var seen := {}
@@ -40,10 +37,7 @@ func _ready() -> void:
 			tch(p, false)
 		elif r < 0.9:
 			Phone.shaken.emit(0.7)
-			Phone.swung.emit(0.7)
-		elif r < 0.93: Phone.clapped.emit()
 		elif r < 0.95: Main.me.back() if Main.me.name_now != "home" else null
-		else: Phone.fake_voice = 300.0 if randf() < 0.5 else -1.0
 		await get_tree().create_timer(0.05).timeout
 		var d := get_process_delta_time()
 		t += 0.1
@@ -55,7 +49,7 @@ func _ready() -> void:
 		if stay > 9:
 			stay = 0
 			for x in Main.me.dialogs.get_children(): x.queue_free()
-			var all := ["home", "town", "games", "wear", "decorate", "study", "friends", "meet", "camera", "hunt", "store", "settings", "shop", "hatch"]
+			var all := ["home", "town", "games", "wear", "decorate", "study", "friends", "meet", "camera", "settings", "shop", "hatch"]
 			for g in load("res://src/screens/games.gd").G: all.append("game:" + g[0])
 			Main.me.go(all.pick_random(), null)
 	print("monkey saw %d screens: %s" % [seen.size(), str(seen)])

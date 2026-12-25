@@ -78,9 +78,12 @@ func song_time() -> float: return mus.get_playback_position() + AudioServer.get_
 func purr(on: bool) -> void: purring = 1.0 if on else 0.0
 func rain(on: bool) -> void: _fade(rain_p, on, -14.0)
 
+var _rain_tw: Tween
 func _fade(p: AudioStreamPlayer, on: bool, v: float) -> void:
+	if _rain_tw: _rain_tw.kill()
 	if on and not p.playing: p.play()
 	var t := create_tween()
+	_rain_tw = t
 	t.tween_property(p, "volume_db", v if on else -60.0, 0.6)
 	if not on: t.tween_callback(p.stop)
 

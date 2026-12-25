@@ -6,22 +6,22 @@ var tip: Label
 var card: Dictionary
 var met := {}
 var t_meet := 0.0
+var duel_b: Button
+var invited := {}              # who I asked to duel
+var to_duel := false
 const EMO := ["ic_love", "ic_star", "ic_treat", "ic_note"]
 func setup() -> void:
 	card = arg if arg is Dictionary else {}
 	aim(Vector3(0, 2.7, 9.2), Vector3(0, 1.0, 0), 42)
 	var sk := sky_quad(22, 15, -8, 5.4)
 	(sk.material_override as ShaderMaterial).set_shader_parameter("horizon", 0.36)
-	var g := Data.solid("box", "lime", Vector3(24, 0.2, 16))
-	g.position.y = -0.1
+	var g := Data.prop("pk_ground", 3.6)
+	g.position = Vector3(0, 0, -1.2)
 	add_child(g)
-	for i in 8:
-		var t := Data.prop(["tree1", "tree2", "bush", "fence"][i % 4], 1.7)
-		t.position = Vector3(-4.2 + i * 1.2, 0, -3.0 + (i % 3) * 0.4)
+	for q in [["pk_tree", -3.1, -3.4, 1.35], ["pk_tree", 3.3, -3.9, 1.5], ["pk_tree", 0.7, -5.6, 1.6], ["pk_bush", -1.5, -4.2, 1.5], ["pk_bush", 1.9, -4.4, 1.3], ["pk_bush", -4.2, -4.8, 1.7], ["pk_bench", 1.1, -1.75, 1.3], ["lo_grass", -2.1, -1.4, 0.8], ["lo_grass", 2.4, -0.9, 0.7]]:
+		var t := Data.prop(q[0], q[3])
+		t.position = Vector3(q[1], 0, q[2])
 		add_child(t)
-	var b := Data.prop("bench", 1.6)
-	b.position = Vector3(1.5, 0, -1.6)
-	add_child(b)
 	me = Pet.make(State.cat(), null, fx)
 	me.auto = false
 	add_child(me)
@@ -38,11 +38,14 @@ func setup() -> void:
 	var r := []
 	for i in 4: r.append(UI.pic(EMO[i], func(): send(i), UI.PAPER, 170))
 	if card.is_empty():
-		var row2 := UI.row([UI.button("Join by code", ask_code, UI.LILAC, 40)])
+		duel_b = UI.button("Paw duel!", challenge, UI.PINK, 40)
+		duel_b.visible = false
+		var row2 := UI.row([UI.button("Join by code", ask_code, UI.LILAC, 40), duel_b])
 		bottom(UI.column([UI.row(r), row2], 16), 40)
 		if Net.start():
 			Net.peer_joined.connect(func(id): add_guest(id, Net.peers[id].card))
 			Net.peer_left.connect(gone)
+			Net.invited.connect(asked)
 			Net.emote.connect(func(id, k): if guests.has(id): emote(guests[id], k))
 			tip.text = "Looking for friends on this Wi-Fi...\nYour code: %s" % (Net.code if Net.code != "" else "no Wi-Fi")
 		else: tip.text = "Couldn't open the meet-up. Try again in a moment"
@@ -50,8 +53,30 @@ func setup() -> void:
 		bottom(UI.row(r), 40)
 		add_guest(card.from, card)
 	Sfx.music("theme")
-	State.set_tint(State.tint().lerp(Color.WHITE, 0.4))
-func leave() -> void: Net.stop()
+	State.light_mood(State.hour_mood())
+var leaving := []
+func leave() -> void: if not to_duel: Net.stop()
+## Paw duel over Wi-Fi: one asks, the other says yes, both walk to the table.
+func challenge() -> void:
+	for id in guests:
+		invited[id] = true
+		Net.invite(id)
+	Main.me.toast("Asked for a paw duel", "paw")
+func asked(id: String) -> void:
+	if to_duel or not guests.has(id): return
+	if invited.has(id):
+		Net.invite(id)
+		return fight(id)
+	if Main.me.dialogs.get_child_count(): return
+	var col := Main.me.sheet("%s wants a paw duel!" % Net.peers[id].card.name)
+	col.add_child(UI.row([UI.button("Not now", Main.me.close_sheet, UI.LILAC, 50), UI.button("Let's go!", func():
+		Main.me.close_sheet()
+		if Net.peers.has(id):
+			Net.invite(id)
+			fight(id), UI.MINT, 56)], 24))
+func fight(id: String) -> void:
+	to_duel = true
+	Main.me.go("game:duel", {"net": id})
 func back() -> void: Main.me.go("friends")
 func ask_code() -> void:
 	var col := Main.me.sheet("Join by code")
@@ -67,6 +92,7 @@ func ask_code() -> void:
 			e.text = "", UI.MINT))
 func add_guest(id: String, c: Dictionary) -> void:
 	if guests.has(id): return
+	if duel_b: duel_b.visible = true
 	var p := Pet.make(c, null, fx)
 	p.visitor = true
 	p.auto = not card.is_empty()
@@ -103,7 +129,11 @@ func gone(id: String) -> void:
 	if not guests.has(id): return
 	var p: Pet = guests[id]
 	guests.erase(id)
+	met.erase(id)
+	invited.erase(id)
+	leaving.append(p)
 	p.walk_to(Vector3(4.5, 0, 0.5), p.queue_free)
+	if guests.is_empty() and duel_b: duel_b.visible = false
 	if guests.is_empty(): tip.text = "Looking for friends on this Wi-Fi...\nYour code: %s" % Net.code
 func send(k: int) -> void:
 	emote(me, k)
@@ -127,6 +157,8 @@ func press(_i: int, p: Vector2) -> void:
 	if q.z > -1.2 and q.z < 3.0: me.walk_to(Vector3(clampf(q.x, -1.7, 1.7), 0, clampf(q.z, -0.8, 2.2)))
 func tick(dt: float) -> void:
 	me.tick(dt)
+	leaving = leaving.filter(func(p): return is_instance_valid(p) and not p.is_queued_for_deletion())
+	for p in leaving: p.tick(dt)
 	Net.pos = Vector2(me.position.x, me.position.z)
 	for id in guests:
 		var p: Pet = guests[id]

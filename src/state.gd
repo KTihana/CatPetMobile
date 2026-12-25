@@ -3,7 +3,7 @@ extends Node
 signal coins_changed
 signal weather_changed
 signal purchased(id)
-const VER := 1
+const VER := 3
 const NEEDS := ["food", "water", "sleep", "play", "love", "bath"]
 const NEED_ICON := ["ic_food", "ic_water", "ic_sleep", "ic_play", "ic_love", "ic_bath"]
 const PERS := ["Loving", "Playful", "Calm", "Curious", "Sassy"]
@@ -20,6 +20,7 @@ var _dirty := -1.0
 var _since := 0.0
 var _tick := 0.0
 var _http: HTTPRequest
+var _wx_try := 0
 var wx_force := -1
 var day_force := -1.0
 var cities: Array
@@ -45,10 +46,11 @@ func minute() -> int: return posmod(now(), 86400) / 60
 
 func fresh() -> void:
 	s = {"ver": VER, "seq": 0, "coins": 40, "cats": [], "active": 0, "inv": {"food_kibble": 6, "treat_fish": 3}, "room": {"wall": "wall_stripe", "floor": "floor_wood", "curtain": "", "lights": "", "things": [{"id": "bed_basket", "x": -1.05, "z": -0.55, "r": 0.0}]},
-		"bowl": "bowl_pink", "toy": "toy_wand", "food": "food_kibble", "best": {}, "plays": {}, "last": now(), "day": today(), "day_coins": 0, "part": 0, "hello": -1, "hunt": -1,
-		"friends": {}, "fish": {}, "plus": false, "packs": {}, "seen": {}, "hatched": 0, "id": randi() | 1, "studied": 0,
+		"bowl": "bowl_pink", "toy": "toy_wand", "food": "food_kibble", "best": {}, "plays": {}, "last": now(), "day": today(), "day_coins": 0, "part": 0, "hello": -1,
+		"friends": {}, "plus": false, "packs": {}, "seen": {}, "hatched": 0, "id": randi() | 1, "studied": 0,
+		"stamps": {"day": 0, "got": [], "full": 0}, "diary": [], "tip": {},
 		"wx": {"kind": 6, "t": 18.0, "rise": 420, "set": 1140, "at": 0},
-		"set": {"attention": 1, "quiet": false, "music": 0.6, "sound": 0.9, "haptics": true, "tilt": true, "mic": false, "cam": false, "retro": false, "bed": 1350, "wake": 450, "cold": 5.0, "city": "Zagreb", "study": 25, "rest": 5, "weather": true}}
+		"set": {"attention": 1, "quiet": false, "music": 0.6, "sound": 0.9, "haptics": true, "tilt": true, "cam": false, "retro": false, "bed": 1350, "wake": 450, "cold": 5.0, "city": "Zagreb", "study": 25, "rest": 5, "weather": true}}
 	for i in STARTERS: s.inv[i] = 1
 
 # --- saving: two alternating files, each with a checksum, so a crash mid-write can't lose the cat
@@ -75,9 +77,42 @@ func load_game() -> bool:
 		else: base[k] = best[k]
 	for c in s.cats:
 		c.kind = int(c.kind)
+	migrate()
 	var gap: int = now() - int(s.last)
 	if gap > 0 and s.cats.size(): sim(mini(gap, 86400 * 3))
+	s.last = now()             # that absence has been lived through
+	s.last_sim = now()
 	return true
+## Things that left the game are paid back in coins, and nothing may point at them any more.
+func migrate() -> void:
+	var back := 0
+	for id in s.inv.keys():
+		if Data.items.has(id): continue
+		back += int(Data.gone.get(id, 0)) * int(s.inv[id])
+		s.inv.erase(id)
+	s.coins = clampi(int(s.coins) + back, 0, 999999)
+	for c in s.cats:
+		for sl in c.wear.keys():
+			if not Data.items.has(c.wear[sl]): c.wear.erase(sl)
+	for k in ["bowl", "toy", "food"]:
+		if not Data.items.has(s[k]): s[k] = {"bowl": "bowl_pink", "toy": "toy_wand", "food": "food_kibble"}[k]
+	for k in ["wall", "floor", "curtain", "lights"]:
+		if s.room[k] != "" and not Data.items.has(s.room[k]): s.room[k] = {"wall": "wall_stripe", "floor": "floor_wood"}.get(k, "")
+	s.room.things = s.room.things.filter(func(t): return Data.items.has(t.id))
+	for i in STARTERS: if have(i) == 0: s.inv[i] = 1
+	for k in ["hunt", "fish"]: s.erase(k)
+	s.set.erase("mic")
+	for c in s.cats:                                   # version 3: friendship, favourites and the diary
+		var old: bool = not c.has("bond")
+		var base := {"bond": 0.0, "known": [], "seen_grown": int(c.get("grown", 0)), "pet_day": 0, "pet_got": 0.0, "tired": 0.0, "grump": false}
+		for k in base: if not c.has(k): c[k] = base[k]
+		if old: c.bond = minf(150.0, float((now() - int(c.born)) / 86400) * 6.0)      # days already spent together count
+		c.known = c.known.filter(func(k): return k in ["food", "toy", "spot"])
+	if not s.get("diary") is Array: s.diary = []
+	s.diary = s.diary.filter(func(e): return e is Dictionary and e.has("t") and e.has("text"))
+	if not s.get("stamps") is Dictionary or not s.stamps.has("got"): s.stamps = {"day": 0, "got": [], "full": 0}
+	s.ver = VER
+	s.refund = back + int(s.get("refund", 0))          # shown once at home
 func save_now() -> void:
 	s.seq += 1
 	s.last = now()
@@ -86,9 +121,11 @@ func save_now() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	var f := FileAccess.open(_path(k), FileAccess.WRITE)
 	if f:
-		f.store_string(body.sha256_text() + "\n" + body)
+		var ok := f.store_string(body.sha256_text() + "\n" + body)
+		f.flush()
+		ok = ok and f.get_error() == OK
 		f.close()
-		_slot = k
+		if ok: _slot = k       # a full phone must not cost the good copy
 	_dirty = -1
 	_since = 0
 func touch() -> void:
@@ -106,7 +143,7 @@ func _process(dt: float) -> void:
 		s.last_sim = now()
 		if s.cats.size() and gap > 0: sim(mini(gap, 86400 * 3))
 		_tick = 0
-		if now() - int(s.wx.at) > 3600: fetch_weather()
+		if now() - int(s.wx.at) > 3600 and now() - _wx_try > 300: fetch_weather()
 func _notification(w: int) -> void:
 	if w in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and s.has("cats"): save_now()
 	if w == NOTIFICATION_APPLICATION_RESUMED and s.has("cats"):
@@ -117,7 +154,7 @@ func _notification(w: int) -> void:
 # --- cats
 func cat() -> Dictionary: return s.cats[clampi(int(s.active), 0, s.cats.size() - 1)] if s.cats.size() else {}
 func has_cat() -> bool: return s.cats.size() > 0
-func max_cats() -> int: return 3 if s.plus else 1
+func max_cats() -> int: return 3
 func stage_of(c: Dictionary) -> int:
 	var d := (now() - int(c.born)) / 86400
 	var st := 0 if d < 7 else 1 if d < 14 else 2
@@ -127,13 +164,14 @@ func stage_of(c: Dictionary) -> int:
 	return int(c.get("grown", 0))
 func hatch(kind: int) -> Dictionary:
 	var info: Dictionary = Data.cats[kind]
-	var c := {"kind": kind, "name": info.name, "born": now(), "grown": 0, "need": [55.0, 60.0, 85.0, 60.0, 60.0, 90.0], "pers": PERS0[kind].map(func(v): return float(v)), "tired": 0.0, "grump": false, "wear": {}}
+	var c := {"kind": kind, "name": info.name, "born": now(), "grown": 0, "need": [55.0, 60.0, 85.0, 60.0, 60.0, 90.0], "pers": PERS0[kind].map(func(v): return float(v)), "tired": 0.0, "grump": false, "wear": {}, "bond": 0.0, "known": [], "seen_grown": 0, "pet_day": 0, "pet_got": 0.0}
 	if info.neck:
 		c.wear.neck = info.neck
 		s.inv[info.neck] = 1
 	s.cats.append(c)
 	s.active = s.cats.size() - 1
 	s.hatched += 1
+	remember("star", "%s fell from the sky" % c.name, c)
 	save_now()
 	return c
 func hatch_kind(quiz: int) -> int: return randi_range(5, 7) if randi() % 20 == 0 else clampi(quiz, 0, 4)
@@ -165,6 +203,8 @@ func sim(sec: float) -> void:
 func care(i: int, a: float, c := {}) -> void:
 	if c.is_empty(): c = cat()
 	c.need[i] = clampf(c.need[i] + a, 0, 100)
+	bond(c, clampf(a * 0.08, 0.0, 5.0) if i != 4 else 0.0)
+	if a >= 1.0: stamp({0: "feed", 3: "play"}.get(i, ""))
 	if i == 4: pers(0, a * 0.03, c)
 	if i == 3: pers(1, a * 0.03, c)
 	touch()
@@ -202,6 +242,11 @@ func earn(n: int) -> int:
 			got += 1
 	add_coins(got)
 	return got
+## Secret codes for testers. Returns the coins given, 0 for an unknown code. Works as often as you like.
+func redeem(code: String) -> int:
+	if code.strip_edges().to_upper() != "MEOWMONEY": return 0
+	add_coins(10000)
+	return 10000
 func have(id: String) -> int: return int(s.inv.get(id, 0))
 func give(id: String, n := 1) -> void:
 	s.inv[id] = have(id) + n
@@ -259,15 +304,20 @@ func weather() -> int:
 	if not weather_on or not s.set.weather or now() - int(s.wx.at) > 6 * 3600: return 6
 	return int(s.wx.kind)
 func cold() -> bool: return weather() != 6 and float(s.wx.t) < float(s.set.cold)
-func tint() -> Color:
+func tint() -> Color: return Color(0.90, 0.92, 1.0) if weather() in [1, 2, 5] else Color.WHITE
+func set_tint(c: Color) -> void: RenderingServer.global_shader_parameter_set("scene_tint", Vector3(c.r, c.g, c.b))
+## The light of the hour: warm where the sun lands, cool in the shade. [sun, shade, rim]
+const MOODS := {"morning": [Vector3(1.07, 1.00, 0.90), Vector3(0.58, 0.61, 0.78), Vector3(1.0, 0.92, 0.74), Vector3(0.42, 0.34, 0.16)], "afternoon": [Vector3(1.08, 0.99, 0.84), Vector3(0.60, 0.52, 0.72), Vector3(1.0, 0.86, 0.58), Vector3(0.50, 0.36, 0.10)],
+	"sunset": [Vector3(1.12, 0.80, 0.64), Vector3(0.50, 0.37, 0.62), Vector3(1.0, 0.62, 0.44), Vector3(0.75, 0.30, 0.12)], "night": [Vector3(0.50, 0.54, 0.92), Vector3(0.23, 0.22, 0.44), Vector3(0.55, 0.62, 1.0), Vector3(0.55, 0.75, 1.10)]}
+var noon := true
+func hour_mood() -> Array:
 	var k := daylight()
-	var c := Color(0.64, 0.60, 0.90).lerp(Color(1, 1, 1), k)
-	if weather() in [1, 2, 5]: c = c.lerp(Color(0.80, 0.82, 0.95), 0.4 * k)
-	if weather() < 2: c = c.lerp(Color(1.0, 0.82, 0.74), dusk() * 0.5)
-	return c
-func set_tint(c: Color) -> void:
-	var l := c
-	RenderingServer.global_shader_parameter_set("scene_tint", Vector3(l.r, l.g, l.b))
+	var d: Array = MOODS.morning if minute() < 720 and day_force < 0 else MOODS.afternoon
+	var o := []
+	for i in 4: o.append((MOODS.night[i] as Vector3).lerp(d[i], k).lerp(MOODS.sunset[i], dusk() * 0.9))
+	return o
+func light_mood(m: Array) -> void:
+	for i in 4: RenderingServer.global_shader_parameter_set(["toon_light", "toon_shade", "toon_rim", "toon_beam"][i], m[i])
 func city() -> Array:
 	for c in cities:
 		if c[0] == s.set.city: return c
@@ -275,6 +325,7 @@ func city() -> Array:
 func fetch_weather() -> void:
 	if test_mode or not weather_on or not s.has("set") or not s.set.weather or _http == null: return
 	if _http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED: return
+	_wx_try = now()
 	var c := city()
 	_http.request("https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code&daily=sunrise,sunset&timezone=auto&forecast_days=1" % [c[1], c[2]])
 func _weather_done(_r: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
@@ -311,7 +362,7 @@ func _crc(b: PackedByteArray) -> PackedByteArray:
 	o.encode_u16(4, b.size())
 	return o
 func read_postcard(t: String) -> Dictionary:
-	var a := t.find("CAT-")
+	var a := t.rfind("CAT-")
 	if a < 0: return {}
 	var e := a + 4
 	while e < t.length() and (t[e] == "-" or t[e] == "_" or t[e].is_valid_identifier() or t[e].is_valid_int()): e += 1
@@ -348,3 +399,113 @@ func befriend(c: Dictionary, pts := 5) -> void:
 	touch()
 func friend_word(f: Dictionary) -> String:
 	return ["Just met", "Sniffing", "Friends", "Good friends", "Best friends"][clampi(int(f.love) / 20, 0, 4)]
+
+
+# --- who a cat becomes in its clothes
+const STYLES := ["y2k", "goth_grunge", "skater", "cutesy"]
+const STYLE_NAME := {"y2k": "Y2K Star", "goth_grunge": "Goth", "skater": "Skater", "cutesy": "Sweetheart", "cutesy+goth_grunge": "Pastel Goth", "goth_grunge+y2k": "Cyber Goth", "goth_grunge+skater": "Grunge Skater", "cutesy+y2k": "Bubblegum Star", "skater+y2k": "Street Star", "cutesy+skater": "Candy Skater"}
+const STYLE_WAY := {"": {"face": "neutral", "tempo": 1.0, "sit": "sit", "hello": "wave"}, "y2k": {"face": "cool_sassy", "tempo": 1.12, "sit": "headbob", "hello": "wave"}, "goth_grunge": {"face": "cool_sassy", "tempo": 0.80, "sit": "watch", "hello": "slow"},
+	"skater": {"face": "smug_mischief", "tempo": 0.94, "sit": "loaf", "hello": "headbob"}, "cutesy": {"face": "purr_bliss", "tempo": 1.06, "sit": "happy", "hello": "tippytap"}}
+## {main, second, name, mix {style: 0..1}, face, tempo, sit, hello}. main is "" for a cat without a style of its own.
+func persona(c: Dictionary) -> Dictionary:
+	var n := {}
+	var all := 0.0
+	for sl in c.get("wear", {}):
+		var th: String = Data.items.get(c.wear[sl], {}).get("theme", "")
+		if th in STYLES:
+			var w := 2.0 if sl == "body" else 1.0
+			n[th] = n.get(th, 0.0) + w
+			all += w
+	var ks: Array = n.keys()
+	ks.sort_custom(func(a, b): return n[a] > n[b] if n[a] != n[b] else a < b)
+	var main: String = ks[0] if ks.size() else ""
+	var second: String = ks[1] if ks.size() > 1 and n[ks[1]] / all >= 0.25 else ""
+	for k in n: n[k] = n[k] / all
+	var nm: String = STYLE_NAME.get(main, "")
+	if second != "":
+		var pair := [main, second]
+		pair.sort()
+		nm = STYLE_NAME["+".join(pair)]
+	var o := {"main": main, "second": second, "name": nm, "mix": n}
+	o.merge(STYLE_WAY[main])
+	if second != "": o.tempo = lerpf(o.tempo, STYLE_WAY[second].tempo, 0.4)
+	return o
+
+## How a cat holds still for a camera, by the way it is dressed: pose and face.
+func photo_pose(c: Dictionary) -> Array:
+	return {"y2k": ["wave", "cool_sassy"], "goth_grunge": ["sit", "cool_sassy"], "skater": ["headbob", "smug_mischief"], "cutesy": ["happy", "starry_awe"]}.get(persona(c).main, ["happy", "purr_bliss"])
+
+# --- friendship: ten levels, only ever up
+const BOND := [0, 12, 30, 55, 90, 135, 190, 260, 345, 450]
+const PERKS := ["", "Blinks slowly back at you", "Follows your finger", "Brings morning gifts", "Rolls over for you", "Kneads your lap", "Comes when you tap the floor", "Dances hello", "Brings better gifts", "Best friends for ever"]
+signal bond_up(c, level)
+func bond_level(c: Dictionary) -> int:
+	var l := 1
+	for i in BOND.size(): if float(c.get("bond", 0)) >= BOND[i]: l = i + 1
+	return l
+func bond_part(c: Dictionary) -> float:
+	var l := bond_level(c)
+	return 1.0 if l >= 10 else (float(c.bond) - BOND[l - 1]) / (BOND[l] - BOND[l - 1])
+func bond(c: Dictionary, n: float) -> void:
+	if n <= 0: return
+	var was := bond_level(c)
+	c.bond = float(c.get("bond", 0)) + n
+	if bond_level(c) > was:
+		remember("love", "%s and you: friendship %d" % [c.name, bond_level(c)], c)
+		bond_up.emit(c, bond_level(c))
+	touch()
+## Petting counts towards friendship a little every day, so nobody needs to rub a screen for hours.
+func pet_bond(c: Dictionary, n: float) -> void:
+	if int(c.get("pet_day", 0)) != today():
+		c.pet_day = today()
+		c.pet_got = 0.0
+	n = minf(n, 8.0 - float(c.pet_got))
+	if n > 0:
+		c.pet_got = float(c.pet_got) + n
+		bond(c, n)
+## Every kind of cat has a favourite dinner, toy and petting spot. You find out by trying.
+const FAVS := [["food_salmon", "toy_wand", "chin"], ["food_cake", "toy_mouse", "head"], ["food_kibble", "toy_ball", "back"], ["food_milk", "toy_yarn", "chin"], ["food_tuna", "toy_bat", "head"], ["food_sushi", "toy_laser", "back"], ["food_milk", "toy_cyber", "head"], ["food_tuna", "toy_tunnel", "chin"]]
+func fav(c: Dictionary, what: String) -> String: return FAVS[int(c.kind)][["food", "toy", "spot"].find(what)]
+## True the first time a favourite is found.
+func discover(c: Dictionary, what: String, id: String) -> bool:
+	if fav(c, what) != id or what in c.known: return false
+	c.known.append(what)
+	bond(c, 8)
+	remember("star", "%s loves %s" % [c.name, Data.item_name(id).to_lower() if what != "spot" else {"chin": "chin scratches", "head": "head rubs", "back": "back strokes"}[id]], c)
+	touch()
+	return true
+
+# --- three little stamps a day. Missing a day costs nothing and is never mentioned.
+signal stamped(what, all_done)
+const STAMPS := ["feed", "play", "cuddle"]
+func stamps() -> Array:
+	if int(s.stamps.day) != today():
+		s.stamps.day = today()
+		s.stamps.got = []
+	return s.stamps.got
+func stamp(what: String) -> void:
+	if not (what in STAMPS) or what in stamps(): return
+	s.stamps.got.append(what)
+	var done: bool = s.stamps.got.size() >= STAMPS.size()
+	add_coins(30 if done else 5)
+	if done: s.stamps.full = int(s.stamps.get("full", 0)) + 1
+	stamped.emit(what, done)
+
+# --- the diary: small moments, some with a picture
+const DIARY_MAX := 80
+func remember(k: String, text: String, c := {}, pic: Image = null) -> void:
+	if not s.has("diary"): return
+	var e := {"t": now(), "k": k, "text": text, "cat": int(c.get("kind", -1)) if c else -1}
+	if pic:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder.path_join("diary")))
+		var n := "m%d_%d.jpg" % [now(), randi() % 1000]
+		if pic.save_jpg(folder.path_join("diary").path_join(n), 0.88) == OK: e.pic = n
+	s.diary.append(e)
+	while s.diary.size() > DIARY_MAX:
+		forget(s.diary[0])
+	touch()
+func forget(e: Dictionary) -> void:
+	if e.get("pic", "") != "": DirAccess.remove_absolute(memory_path(e))
+	s.diary.erase(e)
+	touch()
+func memory_path(e: Dictionary) -> String: return folder.path_join("diary").path_join(String(e.pic).get_file())

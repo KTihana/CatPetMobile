@@ -10,12 +10,23 @@ var fingers := {}                 # index -> last position
 var time := 0.0
 var shake := 0.0
 var cam_base := Transform3D()
+var sun: DirectionalLight3D
 
 func _init() -> void:
 	cam = Camera3D.new()
 	cam.fov = 38
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	add_child(cam)
+	sun = DirectionalLight3D.new()
+	sun.light_energy = 1.0
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 26.0
+	sun.shadow_blur = 0.6
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 3.0
+	sun.basis = Basis.looking_at(Vector3(0.46, -0.66, -0.78))
+	add_child(sun)
 	fx = Sparks.new()
 	add_child(fx)
 	var l := CanvasLayer.new()
@@ -38,6 +49,7 @@ func _enter_tree() -> void:
 
 func aim(from: Vector3, to: Vector3, fov := 38.0) -> void:
 	cam.fov = fov
+	sun.directional_shadow_max_distance = clampf(from.distance_to(to) * 1.25 + 3.0, 5.0, 30.0)     # a tight shadow map keeps small things crisp
 	cam_base = Transform3D(Basis.IDENTITY, from).looking_at(to, Vector3.UP)
 	cam.transform = cam_base
 
@@ -147,14 +159,26 @@ func tabs(names: Array, sel: int, cb: Callable) -> ScrollContainer:
 	sc.custom_minimum_size = Vector2(1000, 104)
 	sc.add_child(UI.row(r, 10))
 	return sc
+## The twilight lookout, behind menus.
+func dusk_stage() -> void:
+	State.light_mood(State.MOODS.sunset)
+	aim(Vector3(0, 1.75, 8.4), Vector3(0, 1.75, 0), 40)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/twilight.gdshader")
+	var q := Data.quad(13.6, 13.6, m, false)
+	q.position = Vector3(0, 1.95, -9)
+	add_child(q)
+	for i in 4:
+		var g := Data.prop("lo_grass", 1.3)
+		g.position = Vector3(-1.5 + i, -0.75, 2.4 + (i % 2) * 0.3)
+		add_child(g)
 ## A small stage with walls and floor, for shops and dressing up.
 func stage_room(wall: String, floor_id: String) -> void:
-	var w := Data.quad(12, 9, Data.surface(wall))
-	w.position = Vector3(0, 4.5, -1.8)
+	var w := Data.tiled(wall, Rect2(-6, 0, 12, 9))
+	w.position.z = -1.8
 	add_child(w)
-	var f := Data.quad(12, 9, Data.surface(floor_id))
+	var f := Data.tiled(floor_id, Rect2(-6, -7.2, 12, 9))
 	f.rotation.x = -PI / 2
-	f.position.z = 2.7
 	add_child(f)
 	var s := Data.solid("box", "white", Vector3(12, 0.18, 0.08))
 	s.position = Vector3(0, 0.09, -1.76)

@@ -1,17 +1,21 @@
 shader_type spatial;
-render_mode unshaded, cull_back;
-// Three flat steps of light, taken from the shared palette. UV.x = palette row.
+render_mode ambient_light_disabled, cull_back, specular_disabled;
+// Older palette models. UV.x = palette row: light, base, dark.
+#include "res://shaders/toon.gdshaderinc"
 uniform sampler2D ramps : filter_nearest, repeat_disable;
-global uniform vec3 scene_tint;
 uniform vec3 mul = vec3(1.0);
 uniform float flash = 0.0;
+varying vec3 base; varying vec3 high; varying vec3 dark; varying float glow;
 void fragment() {
-	int r = int(UV.x + 0.5);
-	float d = dot(normalize(NORMAL), normalize(vec3(-0.42, 0.78, 0.46)));
-	float w = fwidth(d) * 0.7 + 0.002;
-	vec3 lit = texelFetch(ramps, ivec2(r, 0), 0).rgb, base = texelFetch(ramps, ivec2(r, 1), 0).rgb, dark = texelFetch(ramps, ivec2(r, 2), 0).rgb;
-	vec3 c = mix(dark, base, smoothstep(-0.30 - w, -0.30 + w, d));
-	c = mix(c, lit, smoothstep(0.34 - w, 0.34 + w, d)) * mul;
-	c *= (r == 34) ? vec3(1.0) : scene_tint;       // row 34 glows in the dark
-	ALBEDO = mix(c, vec3(1.0), flash);
+	int r = int(UV.x + 0.5); glow = r == 34 ? 1.0 : 0.0;
+	base = mix(lin_(texelFetch(ramps, ivec2(r, 1), 0).rgb) * mul, vec3(1.0), flash); high = mix(lin_(texelFetch(ramps, ivec2(r, 0), 0).rgb) * mul, vec3(1.0), flash);
+	dark = mix(shade_of(base), base, glow); ALBEDO = base; EMISSION = dark;
+}
+void light() {
+	if (LIGHT_IS_DIRECTIONAL) {
+		float s = smoothstep(0.35, 0.65, ATTENUATION); float d = dot(NORMAL, LIGHT);
+		float m = min(aa(d, 0.04), s), h = min(aa(d, 0.70), s);
+		SPECULAR_LIGHT += step_up(mix(mix(mix(dark, lit_of(base), m), lit_of(high), h), max(dark, base), glow), dark);
+	}
+	if (!LIGHT_IS_DIRECTIONAL) SPECULAR_LIGHT += beam_step(base, smoothstep(0.30, 0.60, ATTENUATION) * smoothstep(0.0, 0.12, dot(NORMAL, LIGHT)));
 }

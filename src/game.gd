@@ -53,7 +53,7 @@ func setup() -> void:
 	build()
 	draw_lives()
 	var col := UI.column([UI.wrap(UI.label(how, 50), 700)], 16)
-	if how_icon != "" and (how_icon != "ic_mic" or State.s.set.mic): col.add_child(UI.image(how_icon, 170))
+	if how_icon != "": col.add_child(UI.image(how_icon, 170))
 	col.add_child(UI.label("Tap to start", 44, UI.ROSE))
 	ready_box = UI.full(CenterContainer.new())
 	ready_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -86,6 +86,21 @@ func fit(id: String, s: float) -> Node3D:
 	m.position = -b.get_center() * k
 	n.add_child(m)
 	return n
+## Load models and wallpapers before the game starts, and draw each once far below, so nothing hitches in play.
+func warm(ids: Array, rooms := []) -> void:
+	var h := Node3D.new()
+	for i in ids.size():
+		var m := Data.prop(ids[i], 0.02)
+		m.position = Vector3((i % 8) * 0.03 - 0.1, 0, -1.2 - (i / 8) * 0.03)
+		h.add_child(m)
+	for r in rooms:
+		for id in r:
+			if id is String and Data.has_tile(id):
+				var t := Data.tiled(id, Rect2(0, 0, 0.01, 0.01))
+				t.position = Vector3(0, 0, -1.3)
+				h.add_child(t)
+	cam.add_child(h)
+	get_tree().create_timer(0.25).timeout.connect(h.queue_free)
 func flat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -159,13 +174,11 @@ func back() -> void:
 func quit() -> void:
 	Main.me.close_sheet()
 	Main.me.go(arg if arg is String and arg in ["town", "friends"] else "games")
-func leave() -> void: Phone.listen(false)
 func over(title := "Well played!") -> void:
 	if state == 2: return
 	state = 2
 	ended = time
 	pause_b.visible = false
-	Phone.listen(false)
 	var old := int(State.s.best.get(gid, 0))
 	var rec := score > old
 	if rec: State.s.best[gid] = score

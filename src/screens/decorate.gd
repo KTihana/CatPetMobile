@@ -60,11 +60,11 @@ func choose(id: String) -> void:
 			return
 		var c: String = Data.items[id].cat
 		var d := {"id": id, "x": clampf(pan + randf_range(-0.4, 0.4), -1.9, 1.9), "z": 0.4, "r": 0.0}
-		if c == "poster": d.y = 2.9
-		if c == "shelf": d.y = 2.5
-		if c == "hang": d.z = -0.9
+		if c == "poster": d.y = 2.8
+		if c == "shelf": d.y = 2.3
+		if c == "hang": d.y = 3.45
 		if c == "rug": d.z = 0.6
-		if c in ["poster", "shelf", "hang"]: d.x = clampf(pan + 0.7, -1.9, 1.9)
+		_free_spot(d)
 		State.s.room.things.append(d)
 		var n := room.add_thing(d)
 		n.scale = Vector3.ONE * 0.5
@@ -73,6 +73,37 @@ func choose(id: String) -> void:
 		Sfx.play("land")
 	State.touch()
 	fill()
+## Moves a new thing to the emptiest place near the middle of the view.
+func _free_spot(d: Dictionary) -> void:
+	var wall := Room.hung(d.id)
+	if Data.items[d.id].cat == "rug": return
+	var me := _patch(d, wall)
+	var best := -1e9
+	var at := Vector2(d.x, d.y if wall else d.z)
+	var start := at
+	if wall: start.x = pan + 0.9
+	for i in 17: for j in 5:
+		var p := Vector2(-2.0 + i * 0.25, (3.4 - j * 0.28) if wall else (-1.05 + j * 0.5))
+		var r := Rect2(me.position + p, me.size)
+		if r.position.x < -Room.W / 2 + 0.05 or r.end.x > Room.W / 2 - 0.05: continue
+		var score := -p.distance_to(start) * 0.25
+		if wall:
+			score -= maxf(0.0, r.end.y - 3.45) * 8.0                  # below the string of lights
+			score -= r.intersection(Room.WIN.grow_individual(0.5, 0.45, 0.5, 0.4)).get_area() * 20.0
+		for o in room.things:
+			if Data.items[o.get_meta("id")].cat == "rug" or (not wall and Room.hung(o.get_meta("id"))): continue
+			if wall and not Room.hung(o.get_meta("id")) and o.position.z > -0.8: continue        # only tall things right by the wall are in the way
+			var q := _patch(o.get_meta("d"), wall)
+			q.position += Vector2(o.position.x, o.position.y if wall else o.position.z)
+			score -= r.intersection(q.grow(0.06)).get_area() * 20.0
+		if score > best:
+			best = score
+			at = p
+	d.x = at.x
+	d["y" if wall else "z"] = at.y
+func _patch(d: Dictionary, wall: bool) -> Rect2:
+	var b: AABB = Transform3D(Basis(Vector3.UP, 0.0 if wall else float(d.get("r", 0))), Vector3.ZERO) * Data.bounds(d.id)
+	return Rect2(Vector2(b.position.x, b.position.y if wall else b.position.z) * Room.FS, Vector2(b.size.x, b.size.y if wall else b.size.z) * Room.FS)
 func select(n: Node3D) -> void:
 	picked = n
 	ring.visible = n != null and not Room.hung(n.get_meta("id"))
@@ -131,7 +162,7 @@ func plane_for(n: Node3D) -> Plane:
 	return Plane(Vector3.UP, 0)
 func press(i: int, p: Vector2) -> void:
 	moved = 0
-	if i == 1 and held:
+	if i == 1 and held and fingers.has(0):
 		angle0 = (fingers[1] - fingers[0]).angle()
 		return
 	held = hit(p)
@@ -141,7 +172,7 @@ func press(i: int, p: Vector2) -> void:
 	else: select(null)
 func drag(i: int, p: Vector2, rel: Vector2) -> void:
 	moved += rel.length()
-	if held and fingers.size() == 2 and not Room.hung(held.get_meta("id")):
+	if held and fingers.has(0) and fingers.has(1) and not Room.hung(held.get_meta("id")):
 		var a: float = (fingers[1] - fingers[0]).angle()
 		var d: Dictionary = held.get_meta("d")
 		d.r = float(d.get("r", 0)) - angle_difference(angle0, a)
@@ -157,11 +188,16 @@ func drag(i: int, p: Vector2, rel: Vector2) -> void:
 	var d: Dictionary = held.get_meta("d")
 	d.x = clampf(q.x, -2.2, 2.2)
 	if Room.hung(held.get_meta("id")):
-		if Data.items[held.get_meta("id")].cat != "hang": d.y = clampf(q.y, 1.3, 3.7)
+		var b := Data.bounds(held.get_meta("id"))                     # stay on the wall, whatever the shape
+		d.y = clampf(q.y, 0.35 - b.position.y * Room.FS, 3.95 - b.end.y * Room.FS)
+		d.x = clampf(q.x, -Room.W / 2 + 0.05 - b.position.x * Room.FS, Room.W / 2 - 0.05 - b.end.x * Room.FS)
 	else: d.z = clampf(q.z, -1.25, 1.9)
 	room.place(held)
 	restack()
-func release(_i: int, _p: Vector2) -> void:
+func release(i: int, _p: Vector2) -> void:
+	if i == 1 and held and fingers.has(0):             # done turning: the first finger still holds it
+		grab = held.position - on_plane(fingers[0], plane_for(held))
+		return
 	if held and moved > 14:
 		Sfx.play("land", 1.0, -6)
 		Sfx.buzz(25)

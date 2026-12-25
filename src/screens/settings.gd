@@ -1,6 +1,6 @@
 extends Screen
 func setup() -> void:
-	var q := Data.quad(16, 16, Data.surface("wall_lilac"))
+	var q := Data.tiled("wall_lilac", Rect2(-8, -8, 16, 16))
 	q.position.z = -2
 	add_child(q)
 	show_coins = false
@@ -21,9 +21,8 @@ func setup() -> void:
 	col.add_child(slide("Sounds", "sound"))
 	col.add_child(tog("Quiet mode", "quiet", "No sound at all"))
 	col.add_child(tog("Vibration", "haptics", "Purrs, landings and bites"))
-	col.add_child(tog("Tilt", "tilt", "Peek round the room, steer in games"))
-	col.add_child(tog("Microphone", "mic", "Sing with your cat, clap, blow dry"))
-	col.add_child(tog("Camera", "cam", "Photos and Colour Hunt"))
+	col.add_child(tog("Tilt", "tilt", "Peek round the room"))
+	col.add_child(tog("Camera", "cam", "Photos with your cat"))
 	col.add_child(tog("Retro pixels", "retro", "The chunky look of the first Cat Pet"))
 	col.add_child(pick("Asks for care", func(d): S.attention = posmod(int(S.attention) + d, 3), func(): return ["Rarely", "Sometimes", "Often"][int(S.attention)]))
 	col.add_child(pick("Bedtime", func(d): S.bed = posmod(int(S.bed) + d * 15, 1440), func(): return "%02d:%02d" % [int(S.bed) / 60, int(S.bed) % 60]))
@@ -35,9 +34,10 @@ func setup() -> void:
 			for k in State.cities.size(): if State.cities[k][0] == S.city: i = k
 			S.city = State.cities[posmod(i + d, State.cities.size())][0]
 			State.s.wx.at = 0
+			State._http.cancel_request()
 			get_tree().create_timer(1.2).timeout.connect(State.fetch_weather), func(): return S.city))
 		col.add_child(pick("Shivers below", func(d): S.cold = clampi(int(S.cold) + d, -15, 20), func(): return "%d°" % int(S.cold)))
-	col.add_child(UI.button("About", about, UI.LILAC))
+	col.add_child(UI.row([UI.button("Redeem code", redeem, UI.GOLD), UI.button("About", about, UI.LILAC)], 24))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.custom_minimum_size = Vector2(960, 0)
@@ -107,3 +107,24 @@ func about() -> void:
 	var c := Main.me.sheet("Cat Pet")
 	c.add_child(UI.wrap(UI.label("By KittyCo. Version %s.\n\nWeather by Open-Meteo.com (CC BY 4.0).\nLetters: Lilita One, by Juan Montoreano (OFL).\nMade with Godot Engine (MIT).\n\nNo adverts, no tracking, no account. Your cats, photos and sounds stay on this phone." % ProjectSettings.get_setting("application/config/version"), 38), 800))
 	c.add_child(UI.button("Close", Main.me.close_sheet, UI.LILAC))
+func redeem() -> void:
+	var c := Main.me.sheet("Redeem code")
+	var e := LineEdit.new()
+	e.placeholder_text = "Type a code"
+	e.max_length = 24
+	e.custom_minimum_size.x = 640
+	e.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(e)
+	var use := func():
+		var n := State.redeem(e.text)
+		if n == 0:
+			Sfx.play("no")
+			Main.me.toast("That code doesn't do anything", "ic_close")
+			return
+		Main.me.close_sheet()
+		Sfx.play("buy")
+		Sfx.buzz(80)
+		fx.burst(cam.project_position(size() / 2, 5), ["ic_coin", "ic_star"], 40, 3.4, 4, 0.24)
+		Main.me.toast("+%d coins!" % n, "ic_coin", 2.6)
+	e.text_submitted.connect(func(_t): use.call())
+	c.add_child(UI.button("Redeem", use, UI.MINT, 54))

@@ -1,39 +1,50 @@
 extends Screen
-const G := [["zoomies", "Zoomies", "Smash it all!", "vase", "MUSEUM"], ["tower", "Star Tower", "Climb and combo", "t_tower", ""], ["laser", "Laser Chase", "Tease your cat", "ic_star", ""], ["fish", "Fishing", "Catch a rare one", "fish_koi", ""], ["duel", "Paw Duel", "First to seven", "paw", ""], ["stack", "Sushi Stack", "Drop it just right", "food_sushi", ""], ["beat", "Beat Paws", "Feel the rhythm", "boombox", ""], ["copy", "Copy Cats", "Repeat the meows", "ic_note", ""], ["yarn", "Yarn Breaker", "Bounce the yarn", "toy_yarn", ""], ["pilot", "Star Pilot", "Zap space junk", "toy_ufo", ""], ["cafe", "Catch Cafe", "Catch the snacks", "food_cake", ""], ["cups", "Cup Shuffle", "Watch the treat", "ic_treat", ""], ["glide", "Moon Glide", "Flap through the night", "wings_bat", ""], ["whack", "Mouse Whack", "Bonk the mice", "toy_mouse", ""], ["slope", "Snow Slope", "Sled down the hill", "bed_sleigh", ""], ["maze", "Marble Maze", "Tilt the yarn home", "globe", ""], ["hop", "Street Hop", "Mind the traffic", "hydrant", ""], ["slice", "Snack Slice", "Never cut the soap", "food_salmon", ""], ["pairs", "Purrfect Pairs", "Find the match", "ic_love", ""], ["parade", "Toy Parade", "Collect the toys", "plush_bear", ""], ["bubble", "Bubble Bath", "Pop three alike", "tub", ""], ["gems", "Treat Match", "Line up three", "food_star", ""], ["merge", "Plush Drop", "Merge and shake", "plush_frog", ""], ["puck", "Puck Paws", "Air hockey to five", "treat_fish", ""], ["choir", "Meow Choir", "Sing to fly", "ic_mic", ""], ["heist", "Treat Heist", "Shake, then freeze", "ic_shake", ""], ["plates", "Plate Party", "Tilt and balance", "plates", ""], ["stars", "Star Signs", "Draw the stars", "telescope", ""], ["seek", "Lost and Found", "Look all around", "monocle", ""], ["golf", "Yarn Golf", "Nine little holes", "trophy", ""]]
+## The games, as big cards, plus toys at home.
+const G := [["zoomies", "Zoomies", "Dash down the hallway", "card_zoomies"], ["tower", "Icy Tower", "Leap floors for a combo", "card_tower"], ["duel", "Paw Duel", "First to seven", "card_duel"], ["crashy", "Crashy Cats", "Knock it all down", "card_crashy"]]
 func setup() -> void:
-	var q := Data.quad(16, 16, Data.surface("wall_night"))
-	q.position.z = -2
+	State.light_mood(State.MOODS.sunset)
+	aim(Vector3(0, 1.75, 8.4), Vector3(0, 1.75, 0), 40)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/twilight.gdshader")
+	var q := Data.quad(13.6, 13.6, m, false)
+	q.position = Vector3(0, 1.95, -9)
 	add_child(q)
-	header("Games")
+	for i in 4:
+		var g_ := Data.prop("lo_grass", 1.3)
+		g_.position = Vector3(-1.5 + i, -0.75, 2.4 + (i % 2) * 0.3)
+		add_child(g_)
+	for x in [-1.25, 1.25]:
+		var l := Data.prop("lo_lantern", 0.8)
+		l.position = Vector3(x, 4.05, 0.6)
+		add_child(l)
+	header("Play")
 	Sfx.music("theme")
 	var g := GridContainer.new()
-	g.columns = 3
-	g.add_theme_constant_override("h_separation", 20)
-	g.add_theme_constant_override("v_separation", 24)
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 28)
+	g.add_theme_constant_override("v_separation", 30)
 	for i in G.size():
 		var k: Array = G[i]
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(326, 392)
-		b.mouse_filter = Control.MOUSE_FILTER_PASS
-		UI.tint_button(b, [UI.PINK, UI.LILAC, UI.MINT, UI.SKY, UI.GOLD][(i * 2) % 5], 40)
+		b.custom_minimum_size = Vector2(480, 610)
+		UI.tint_button(b, [UI.PINK, UI.SKY, UI.GOLD, UI.MINT][i], 48)
 		b.pressed.connect(func():
 			Sfx.play("ok")
 			if State.cat().grump: Main.me.toast("Too grumpy to play. Try a fish cracker", "ic_treat")
+			elif k[0] == "duel": load("res://src/games/duel.gd").choose("games")
 			else: Main.me.go("game:" + k[0], "games"))
-		var v := UI.column([UI.image(k[3], 190), UI.label(k[1], 40), UI.wrap(UI.label(k[2], 27, Color(UI.INK, 0.8)), 280), UI.label("Best %d" % int(State.s.best.get(k[0], 0)) if State.s.best.get(k[0], 0) else "New!", 30, Color.WHITE, 12)], 0)
+		var v := UI.column([art(k[3]), UI.label(k[1], 58), UI.wrap(UI.label(k[2], 36, Color(UI.INK, 0.8)), 420), UI.label("Best %d" % int(State.s.best.get(k[0], 0)) if State.s.best.get(k[0], 0) else "New!", 40, Color.WHITE, 14)], 4)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		UI.full(v)
 		b.add_child(v)
 		g.add_child(b)
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sc.offset_top = 170 + UI.safe().y
-	var cc := CenterContainer.new()
-	cc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cc.mouse_filter = Control.MOUSE_FILTER_PASS
-	cc.add_child(g)
-	sc.add_child(cc)
-	ui.add_child(sc)
+	var cc := UI.full(CenterContainer.new()) as Control
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(UI.column([g, UI.button("Toys at home", func(): Main.me.go("home", "play"), UI.LILAC, 54, "toy_yarn")], 40))
+	ui.add_child(cc)
+func art(id: String) -> TextureRect:
+	var t := UI.image(id, 300)
+	t.custom_minimum_size = Vector2(440, 330)
+	return t

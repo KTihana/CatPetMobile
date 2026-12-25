@@ -2,7 +2,8 @@ config_version=5
 
 [application]
 config/name="Cat Pet"
-config/version="1.0.0"
+config/version="2.0.0"
+config/quit_on_go_back=false
 run/main_scene="res://src/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/icon.png"
@@ -21,7 +22,6 @@ UI="*res://src/ui.gd"
 Net="*res://src/net.gd"
 
 [audio]
-driver/enable_input=true
 
 [display]
 window/size/viewport_width=1080
@@ -40,6 +40,10 @@ sensors/enable_gravity=true
 sensors/enable_gyroscope=true
 
 [rendering]
+
+lights_and_shadows/directional_shadow/16_bits=false
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/size.mobile=2048
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
@@ -47,4 +51,12 @@ anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.55, 0.42, 0.72, 1)
 
 [shader_globals]
+toon_beam={"type": "vec3", "value": Vector3(0, 0, 0)}
+toon_light={"type": "vec3", "value": Vector3(1.08, 1, 0.88)}
+toon_shade={"type": "vec3", "value": Vector3(0.60, 0.52, 0.72)}
+toon_rim={"type": "vec3", "value": Vector3(1, 0.86, 0.6)}
 scene_tint={"type": "vec3", "value": Vector3(1, 1, 1)}
+
+[importer_defaults]
+scene={"meshes/ensure_tangents": false, "meshes/generate_lods": true, "meshes/create_shadow_meshes": false, "meshes/light_baking": 0, "meshes/force_disable_compression": true, "animation/import": false}
+texture={"mipmaps/generate": true, "compress/mode": 1, "compress/lossy_quality": 0.85, "process/fix_alpha_border": false, "detect_3d/compress_to": 0}

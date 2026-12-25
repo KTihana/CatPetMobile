@@ -1,9 +1,9 @@
 shader_type spatial;
-render_mode unshaded, cull_front;
+render_mode unshaded, cull_front, shadows_disabled;
 // Dark contour: the same shape again, pushed outwards by a fixed width on screen.
 uniform float width = 0.0036;
 uniform bool smooth_custom = true;
-uniform vec3 ink = vec3(0.180, 0.102, 0.235);
+uniform vec3 ink = vec3(0.0044, 0.0030, 0.0070);
 varying float thin;
 void vertex() {
 	vec3 n = smooth_custom ? CUSTOM0.xyz : NORMAL;
