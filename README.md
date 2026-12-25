@@ -1,4 +1,9 @@
 # Cat Pet for phones
+
+[![Download for Android](https://img.shields.io/badge/Download_for_Android-CatPet.apk-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/KTihana/CatPetMobile/releases/latest/download/CatPet.apk)
+
+> **Install on Android:** Tap the button above on your phone to download `CatPet.apk`, open it when finished, and allow installs from your browser/files app if prompted. You can also view all builds on the [Releases page](https://github.com/KTihana/CatPetMobile/releases).
+
 A hand-drawn-looking 3D cat that lives on your phone, with shops, a town and four mini games. Free game for Android and iPhone; it also runs on Windows for development. The why and the business side are in [PLAN.md](PLAN.md).
 
 ## Play it
