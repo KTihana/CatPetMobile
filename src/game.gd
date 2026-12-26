@@ -52,8 +52,10 @@ func setup() -> void:
 	Sfx.music(tune)
 	build()
 	draw_lives()
-	var col := UI.column([UI.wrap(UI.label(how, 50), 700)], 16)
+	var pic := how_picture()
+	var col := UI.column(([pic] if pic else []) + [UI.wrap(UI.label(how, 50 if not pic else 42), 700)], 16)
 	if how_icon != "": col.add_child(UI.image(how_icon, 170))
+	more(col)
 	col.add_child(UI.label("Tap to start", 44, UI.ROSE))
 	ready_box = UI.full(CenterContainer.new())
 	ready_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -62,6 +64,8 @@ func setup() -> void:
 	ready_box.add_child(p)
 	ui.add_child(ready_box)
 func build() -> void: pass                     # override
+func how_picture() -> Control: return null     # override: the controls, drawn, above the words
+func more(_col: VBoxContainer) -> void: pass    # override: buttons under the picture
 func play(_dt: float) -> void: pass            # override
 func begin() -> void: pass                     # override
 func bot(_dt: float) -> void: pass             # override: plays for tests
@@ -174,6 +178,10 @@ func back() -> void:
 func quit() -> void:
 	Main.me.close_sheet()
 	Main.me.go(arg if arg is String and arg in ["town", "friends"] else "games")
+## Wishes, badges and trophies hear about every finished game.
+func played(points: int) -> void:
+	State.note("game", {"name": gid, "score": points})
+	if ResourceLoader.exists("res://src/v3/trophies.gd"): load("res://src/v3/trophies.gd").check(gid, points)
 func over(title := "Well played!") -> void:
 	if state == 2: return
 	state = 2
@@ -184,6 +192,9 @@ func over(title := "Well played!") -> void:
 	if rec: State.s.best[gid] = score
 	State.s.plays[gid] = int(State.s.plays.get(gid, 0)) + 1
 	var got := State.earn(clampi(int(round(score / per_coin)), 1 if score > 0 else 0, 18))
+	var cups: Array = State.s.trophies.duplicate()
+	played(score)
+	cups = State.s.trophies.filter(func(t): return not t in cups)
 	State.care(3, 16)
 	State.care(2, -3)
 	State.pers(1, 0.4)
@@ -192,6 +203,8 @@ func over(title := "Well played!") -> void:
 	Sfx.play("win" if rec else "lose")
 	var c := UI.column([UI.label("New best!" if rec else title, 74, UI.ROSE), UI.label(str(score), 130), UI.label("Best %d" % maxi(old, score), 42, UI.DIM)], 8)
 	c.add_child(UI.row([UI.image("ic_coin", 70), UI.label("+%d" % got, 56)]))
+	var aim_ := Trophies.goal(gid)
+	if aim_ != "": c.add_child(UI.row([UI.image(Wishes.pick(["ic_trophy", "ic_star"]), 58), UI.label(aim_, 38, UI.DIM)], 10))
 	c.add_child(UI.row([UI.button("Leave", quit, UI.LILAC, 50), UI.button("Again!", func(): Main.me.go("game:" + gid, arg), UI.MINT, 56)], 24))
 	var cc := UI.full(CenterContainer.new())
 	var p := UI.panel(c)
@@ -200,3 +213,6 @@ func over(title := "Well played!") -> void:
 	await get_tree().process_frame
 	UI.pop(p)
 	if rec: fx.burst(cam.project_position(size() / 2, 6), ["ic_star", "ic_love"], 24, 2.6, 2, 0.2)
+	if cups.size() and not auto:
+		await get_tree().create_timer(0.9).timeout
+		if is_inside_tree(): load("res://src/v3/moments.gd").trophy(cups)

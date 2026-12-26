@@ -11,6 +11,7 @@ var time := 0.0
 var shake := 0.0
 var cam_base := Transform3D()
 var sun: DirectionalLight3D
+var back_z := INF                 # where the back wall stands, if there is one: set it and shadows get much finer
 
 func _init() -> void:
 	cam = Camera3D.new()
@@ -22,9 +23,10 @@ func _init() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 26.0
-	sun.shadow_blur = 0.6
-	sun.shadow_bias = 0.03
-	sun.shadow_normal_bias = 3.0
+	sun.directional_shadow_fade_start = 0.97
+	sun.shadow_blur = 0.8
+	sun.shadow_bias = 0.05
+	sun.shadow_normal_bias = 2.0
 	sun.basis = Basis.looking_at(Vector3(0.46, -0.66, -0.78))
 	add_child(sun)
 	fx = Sparks.new()
@@ -49,7 +51,11 @@ func _enter_tree() -> void:
 
 func aim(from: Vector3, to: Vector3, fov := 38.0) -> void:
 	cam.fov = fov
-	sun.directional_shadow_max_distance = clampf(from.distance_to(to) * 1.25 + 3.0, 5.0, 30.0)     # a tight shadow map keeps small things crisp
+	# a tight shadow map keeps small things crisp, most of all on phones: it ends just behind the back wall
+	var way := (to - from).normalized()
+	var deep := from.distance_to(to) * 1.25 + 3.0
+	if back_z < INF: deep = maxf(maxf((Vector3(to.x, 0, back_z) - from).dot(way), (Vector3(to.x, 4.6, back_z) - from).dot(way)) + 0.25, 3.0)
+	sun.directional_shadow_max_distance = clampf(ceilf(deep * 2.0) * 0.5, 3.0, 30.0)      # in steps, so edges stay still while the view glides
 	cam_base = Transform3D(Basis.IDENTITY, from).looking_at(to, Vector3.UP)
 	cam.transform = cam_base
 

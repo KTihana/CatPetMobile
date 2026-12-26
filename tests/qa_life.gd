@@ -64,6 +64,7 @@ var _prev := {}
 var _log := {}
 func laws() -> void:
 	var P: Array = h.pets
+	for p in P: motion(p)
 	for p in P:                      # what each cat did last, for the report
 		var e := "%s%s%s" % ["hop " if p._hop.size() else "", "seat " if p.seat.size() else "", "go" if p.moving else p.a.anim]
 		var L: Array = _log.get_or_add(p, [])
@@ -77,14 +78,14 @@ func laws() -> void:
 		if free:
 			for j in range(i + 1, P.size()):
 				var q: Pet = P[j]
-				if not q.seat.is_empty() or not q._hop.is_empty(): continue
+				if not q.seat.is_empty() or not q._hop.is_empty() or p.a.air_k >= 0.0 or q.a.air_k >= 0.0: continue      # footprints on the floor, not leaps
 				for d in p.discs(): for e in q.discs():
 					var o: float = d[1] + e[1] - p._disc_at(d, p.position, p.rotation.y).distance_to(q._disc_at(e, q.position, q.rotation.y))
 					if o > 0.05:
 						if o > 0.12: M.deep = M.get("deep", 0) + 1
-						if o > 0.3 and not M.has("deep_log"):
+						if o > 0.15 and not M.has("deep_log"):
 							M.deep_log = [M.frames, _log[p].duplicate(), _log[q].duplicate()]
-							print("DEEP %.2f " % o, M.deep_log)
+							print("DEEP %.2f " % o, M.deep_log, " yaw %.2f>%.2f %.2f>%.2f pivots %s %s stuck %.1f %.1f moving %s %s to %s %s speed %.2f %.2f" % [p.rotation.y, p.turn_to, q.rotation.y, q.turn_to, p._pivot, q._pivot, p._stuck, q._stuck, p.moving, q.moving, p._to, q._to, p._speed, q._speed])
 						M.cats = M.get("cats", 0) + 1
 						if o > M.get("cats_max", 0.0): M.cats_who = "%s/%s %s/%s pivots %s %s moving %s %s was %s %s" % [p.a.anim, q.a.anim, p.game, h.mode, p._pivot, q._pivot, p.moving, q.moving, _prev.get(p), _prev.get(q)]
 						M.cats_max = maxf(M.get("cats_max", 0.0), o)
@@ -119,8 +120,99 @@ func laws() -> void:
 		M.seen = M.get("seen", {})
 		M.seen[k] = M.seen.get(k, 0) + 1
 		if p.game != "": M.games = M.get("games", {}); if p.game != "": M.games[p.game] = M.games.get(p.game, 0) + 1
+## Smooth bodies: no broken numbers, no wobbling between two headings, no joint that jumps.
+var _mo := {}                     # pet -> {yaw, dir, flips: [times], P: joints, v: speeds}
+var clock := 0.0
+const NAMES := ["hips", "back", "ribs", "chest", "paw fl", "paw fr", "paw bl", "paw br", "head", "tail tip"]
+## A bubble is whole on the screen, or its cat is not on it and there is no bubble at all.
+var st_out := {}
+func bubble_law(p: Pet) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if not is_instance_valid(p.bub) or not cam or p.bub.is_queued_for_deletion(): return
+	var view := get_viewport().get_visible_rect()
+	M.bubbles = M.get("bubbles", 0) + 1
+	st_out[p] = 0 if p.on_screen(cam) else st_out.get(p, 0) + 1
+	if st_out[p] > 20 and p.bub.grow > 0.0: M.bub_off = M.get("bub_off", 0) + 1
+	if p.bub.grow > 0.0 and not p.bub.out:
+		for q in p.bub.outline(26.0 if p.bub.star else 17.0, 1.0): if not view.has_point(p.bub.position + q): M.bub_cut = M.get("bub_cut", 0) + 1; break
+var st_zzz := {}
+func motion(p: Pet) -> void:
+	var dt := minf(get_process_delta_time(), 0.05)
+	if p == h.pets[0]: clock += dt
+	if not (p.position.is_finite() and is_finite(p.rotation.y) and is_finite(p.turn_to) and p.a.skel.get_bone_global_pose(p.a.bone_at.keys().size() - 1).is_finite()): M.nan = M.get("nan", 0) + 1
+	if p.lock != "" and p.bub != null and not p.bub.is_queued_for_deletion() and not p.bub.has_meta("scene"): M.locked_talk = M.get("locked_talk", 0) + 1
+	if p.lock != "": poke_at(p)
+	bubble_law(p)
+	if p.a.emotes.has(5) and (p.moving or p.a.mood != "asleep"):      # a "zzz" over a cat that is up
+		st_zzz[p] = st_zzz.get(p, 0) + 1
+		if st_zzz[p] > 2: M.awake_zzz = M.get("awake_zzz", 0) + 1
+	else: st_zzz[p] = 0
+	if p.a.pose == null or dt <= 0.0: return
+	var J: Array = p.a.pose.sp + p.a.pose.paw + [p.a.pose.head, p.a.pose.tail[6]]
+	J = J.map(func(v): return v + Vector3(0, 0, p.a.hop))
+	var fresh := not _mo.has(p)
+	var st: Dictionary = _mo.get_or_add(p, {"yaw": p.rotation.y, "dir": 0, "flips": [], "J": J, "hr": p.a.pose.hr, "v": [], "w": 0.0, "anim": p.a.anim, "air": false})
+	var w := angle_difference(st.yaw, p.rotation.y) / dt
+	st.yaw = p.rotation.y
+	if absf(w) > 0.35:
+		var d := int(signf(w))
+		if st.dir != 0 and d != st.dir: st.flips.append(clock)
+		st.dir = d
+	st.flips = st.flips.filter(func(c): return clock - c < 1.0)
+	if st.flips.size() > M.get("flips", 0): M.flips_who = "%s moving %s pivot %s lock %s at %s" % [p.a.anim, p.moving, p._pivot, p.lock, p.position.snappedf(0.01)]
+	M.flips = maxi(M.get("flips", 0), st.flips.size())
+	var air: bool = not p._hop.is_empty() or p.a.air_k >= 0 or p.a.anim in ["pounce", "slap", "shake"]
+	var fast: bool = p.a.anim in ["run", "walk"]
+	if fast or p.a.anim == "bat": st.legs = clock              # legs in full swing may stop as quickly as they move
+	if st.v.size() and not (air or st.air):
+		for i in J.size():
+			var v: Vector3 = (J[i] - st.J[i]) / dt
+			var sp := v.length()
+			if sp > M.get("joint", 0.0):
+				M.joint = sp
+				M.joint_who = "%s %s after %s%s" % [NAMES[i], p.a.anim, st.anim, " lock " + p.lock if p.lock != "" else ""]
+			# a snap is one frame far from the one before it: the joint was still, and is suddenly elsewhere
+			if (v - st.v[i]).length() * dt > (0.11 if fast or clock - st.get("legs", -9.0) < 0.4 else 0.08) * maxf(1.0, dt * 60.0):
+				M.snaps = M.get("snaps", 0) + 1
+				var k := "%s in %s after %s" % [NAMES[i], p.a.anim, st.anim]
+				M.snap_who = M.get("snap_who", {})
+				if arg("why", "") != "": print("SNAP ", k, " v ", v, " was ", st.v[i], " J ", J[i], " was ", st.J[i], " hips ", J[0], " was ", st.J[0], " blend ", p.a._blend, " hop ", p.a.hop, " mode ", h.mode)
+				M.snap_who[k] = maxf(M.snap_who.get(k, 0.0), snappedf((v - st.v[i]).length() * dt, 0.001))
+		var hw: float = (p.a.pose.hr - st.hr).length() / dt
+		if hw > M.get("nod", 0.0):
+			M.nod = hw
+			M.nod_who = "%s after %s blend %.2f" % [p.a.anim, st.anim, p.a._blend]
+		if (hw - st.w) * dt > 0.11 * maxf(1.0, dt * 60.0): M.twitch = M.get("twitch", 0) + 1; M.twitch_who = "%s after %s blend %.2f by %.2f" % [p.a.anim, st.anim, p.a._blend, (hw - st.w) * dt]
+		st.w = hw
+	if not fresh: st.v = range(J.size()).map(func(i): return (J[i] - st.J[i]) / dt)
+	st.J = J
+	st.hr = p.a.pose.hr
+	if st.anim != p.a.anim and p.a._blend > 0.5: st.anim = p.a.anim
+	st.air = air
+## Everything idle tries to get at a cat a scene is holding, every single frame. Nothing may come of it.
+func poke_at(p: Pet) -> void:
+	M.held = M.get("held", 0) + 1
+	var was := [p.a.anim, p._pivot, p.a.look_at_point, p.moving, p.bub, p.a.mood, p.turn_to, p.game]
+	var tt := p.think_t
+	p.think_t = 0.0
+	p.think()
+	p.say("ic_play")
+	p.speak("nebo")
+	p.gaze(Vector3(3, 3, 3))
+	p.think_t = tt
+	if was != [p.a.anim, p._pivot, p.a.look_at_point, p.moving, p.bub, p.a.mood, p.turn_to, p.game] or p.auto:
+		M.broke = M.get("broke", 0) + 1
+		M.broke_who = "%s lock %s auto %s" % [p.a.anim, p.lock, p.auto]
 func report(n: String) -> void:
 	print("  ", n, " ", M)
+	ok(M.get("nan", 0) == 0, "%s: broken numbers in %d frames" % [n, M.get("nan", 0)])
+	ok(M.get("flips", 0) <= 4, "%s: heading turns back at most %d times a second %s" % [n, M.get("flips", 0), M.get("flips_who", "")])
+	ok(M.get("snaps", 0) == 0, "%s: joints that jump %d %s (fastest %.1f m/s, %s)" % [n, M.get("snaps", 0), M.get("snap_who", ""), M.get("joint", 0.0), M.get("joint_who", "")])
+	ok(M.get("twitch", 0) == 0, "%s: head twitches %d %s (fastest nod %.1f rad/s)" % [n, M.get("twitch", 0), M.get("twitch_who", ""), M.get("nod", 0.0)])
+	ok(M.get("awake_zzz", 0) == 0, "%s: zzz over a cat that is up %d" % [n, M.get("awake_zzz", 0)])
+	ok(M.get("bub_cut", 0) == 0 and M.get("bub_off", 0) == 0, "%s: bubbles in %d frames, cut off %d, without their cat %d" % [n, M.get("bubbles", 0), M.get("bub_cut", 0), M.get("bub_off", 0)])
+	ok(M.get("locked_talk", 0) == 0, "%s: idle bubbles during a scene %d" % [n, M.get("locked_talk", 0)])
+	ok(M.get("broke", 0) == 0, "%s: idle ideas, glances and bubbles that got through a scene's hold %d of %d frames %s" % [n, M.get("broke", 0), M.get("held", 0), M.get("broke_who", "")])
 	# the measuring circles are 15 % wider than the cats: up to 12 cm is a brush of fur
 	ok(M.get("deep", 0) <= M.frames * 0.002 and M.get("cats", 0) <= M.frames * 0.02, "%s: cats overlap in %d (brush in %d) of %d frames, deepest %.2f m %s" % [n, M.get("deep", 0), M.get("cats", 0), M.frames, M.get("cats_max", 0.0), M.get("cats_who", "")])
 	ok(M.get("inside", 0) == 0, "%s: inside furniture in %d frames (closest %.2f m) %s" % [n, M.get("inside", 0), M.get("gap_min", 9.0), M.get("inside_who", "")])
@@ -129,6 +221,7 @@ func report(n: String) -> void:
 	ok(M.get("paws", 0) == 0 and M.get("under", 0) == 0, "%s: paws under the floor %d" % [n, M.get("paws", 0)])
 	M = {}
 	_last = {}
+	_mo = {}
 func long() -> void:
 	Engine.time_scale = float(arg("speed", "3"))
 	var secs := float(arg("secs", "240"))
@@ -158,6 +251,7 @@ func run(k: String, each: Callable) -> float:
 	var t := 0.0
 	while h.mode != "": h.stop_mode()
 	_last = {}
+	_mo = {}
 	match k:
 		"food":
 			h.food()
@@ -350,3 +444,197 @@ func furniture() -> void:
 		await snap(400)
 		h.set_process(true)
 	save(4, "qa_life_beds")
+
+# ------------------------------------------------------------------ pouring, measured
+## Every drink into every bowl, the finger wandering all over: the stream must leave the very lip of the jug, and land in the bowl.
+func pour() -> void:
+	Engine.time_scale = float(arg("speed", "1"))
+	for id in Data.by_cat.bowl if arg("scene", "") == "" else Array(arg("scene", "").split("+")):
+		await world([randi() % 8], [30], [], [])
+		State.s.bowl = id
+		h.leave(); h.queue_free(); await get_tree().process_frame
+		h = Main.make("home"); Main.me.scr = h; Main.me.add_child(h); h.setup()
+		for drink in ["water", "food_milk", "food_cocoa"]:
+			var R := {"frames": 0, "off": 0.0, "above": 0.0, "out": 0.0, "level": 0.0, "tilt": [9.0, 0.0], "high": [9.0, 0.0], "beside": 0, "dry": 0}
+			var last := [-1.0]
+			if drink == "water": h.water()
+			else:
+				h.food()
+				h.tray.queue_free()
+				h.tray = null
+				h.play_scene("feeding", {"id": drink})
+			var t := 0.0
+			while h.mode != "" and t < 40.0 and is_instance_valid(h.act) and h.act.step == 1:
+				await get_tree().process_frame
+				if not is_instance_valid(h.act): break
+				var a: Node3D = h.act
+				t += minf(get_process_delta_time(), 0.05)
+				h.hold = fmod(t, 3.1) < 2.6
+				h.finger = h.cam.unproject_position(a.mouth() + Vector3(sin(t * 2.3) * 0.85, 0.75 + 0.65 * sin(t * 1.7), 0.15))
+				_measure(a, R, last)
+			ok(R.frames > 40 and R.off < 0.020 and R.above < 0.012 and R.out <= 0.0 and R.level < 0.012 and R.beside == 0, "%s into %s: %d frames, tilt %.0f to %.0f degrees, %.2f to %.2f m up; stream leaves at most %.1f mm from the lip, lands %.0f mm inside the rim or more, %.1f mm from the water's surface; outside the jug %d" % [drink, id, R.frames, rad_to_deg(R.tilt[0]), rad_to_deg(R.tilt[1]), R.high[0], R.high[1], R.off * 1000, -R.out * 1000, R.level * 1000, R.beside])
+			while h.mode != "": h.stop_mode()
+			await wait(0.2)
+	Engine.time_scale = 1
+func _measure(a: Node3D, R: Dictionary, _last_: Array) -> void:
+	if a.stream == null or not a.stream.visible or not is_instance_valid(a.tool): return
+	R.frames += 1
+	R.tilt = [minf(R.tilt[0], a.tilt), maxf(R.tilt[1], a.tilt)]
+	# the first ring of the stream as it is really drawn, against the mesh of the jug as it really stands
+	var V: PackedVector3Array = (a.stream.skin.mesh as ImmediateMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if a.stream.skin.mesh.get_surface_count() else PackedVector3Array()
+	if V.is_empty(): return
+	var first := Vector3.ZERO
+	for j in 9: first += a.stream.global_transform * V[j * 6]
+	first /= 9.0
+	var mi: MeshInstance3D = a.tool if a.tool is MeshInstance3D else a.tool.find_children("*", "MeshInstance3D", true, false)[0]
+	var W: PackedVector3Array = (mi.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var near := 9.0
+	var side: float = -a.side                                    # the way it leans
+	var top := -9.0
+	for w in W:
+		var q: Vector3 = mi.global_transform * w
+		near = minf(near, q.distance_to(first))
+	R.off = maxf(R.off, near)
+	R.beside += 1 if near > 0.025 else 0
+	var c: Vector3 = a.mouth()
+	R.high = [minf(R.high[0], first.y - c.y), maxf(R.high[1], first.y - c.y)]
+	var end: Vector3 = a.stream.at(1.0)
+	var rim: float = a.bowl.get_meta("mouth_r")
+	R.out = maxf(R.get("out") if R.has("seen") else -9.0, Vector2(end.x - c.x, end.z - c.z).length() - rim * 0.60)      # the flat inner floor
+	R.seen = true
+	R.level = maxf(R.level, absf(end.y - c.y - a.level(a.amt)))
+# ------------------------------------------------------------------ strips for the evidence folder
+func cut(p: Vector3, half: float, w := 480) -> void:              # a piece of the real picture round a place in the room
+	await RenderingServer.frame_post_draw
+	var im := get_viewport().get_texture().get_image()
+	var c: Vector2 = h.cam.unproject_position(p)
+	var r: float = absf(h.cam.unproject_position(p + h.cam.global_basis.y * half).y - c.y)
+	var k: float = float(im.get_height()) / h.size().y
+	im = im.get_region(Rect2i(Vector2i((c - Vector2(r, r)) * k), Vector2i(int(r * 2 * k), int(r * 2 * k))).intersection(Rect2i(0, 0, im.get_width(), im.get_height())))
+	var sq := Image.create(maxi(im.get_width(), im.get_height()), maxi(im.get_width(), im.get_height()), false, im.get_format())
+	sq.blit_rect(im, Rect2i(0, 0, im.get_width(), im.get_height()), Vector2i((sq.get_width() - im.get_width()) / 2, 0))
+	sq.resize(w, w, Image.INTERPOLATE_LANCZOS)
+	tiles.append(sq)
+func strip_food() -> void:
+	for q in [[0, "food_kibble"], [4, "food_ramen"], [1, "food_cocoa"]]:
+		await world([q[0]], [30], [], [["rug_round", 0.0, 0.7]])
+		var at := {}
+		h.food(); h.tray.queue_free(); h.tray = null
+		h.play_scene("feeding", {"id": q[1]})
+		var t := 0.0
+		while h.mode != "" and t < 40.0:
+			await get_tree().process_frame
+			if not is_instance_valid(h.act): break
+			t += get_process_delta_time()
+			finger("food", t, get_process_delta_time())
+			var a: Node3D = h.act
+			var mid: Vector3 = (a.mouth() + h.me.position) * 0.5 + Vector3(0, 0.55, 0)
+			for m in [["go", t > 0.45], ["sit", a.here and a.amt < 0.2], ["pour", a.amt > 0.55 and a.step == 1], ["down", h.me.a.anim == "chew" and a.eaten < 0.0 and h.me.a._blend > 0.4], ["b1", a.eaten > 0.15], ["b2", a.eaten > 0.5], ["b3", a.eaten > 0.82], ["lick", h.me.a.anim == "lick" and h.me.a._blend > 0.9]]:
+				if m[1] and not at.has(m[0]):
+					at[m[0]] = 1
+					await cut(mid, 0.95)
+					break
+		while tiles.size() % 8: tiles.append(tiles[-1])
+	save(8, "qa_v3_care_feeding")
+func strip_water() -> void:
+	for q in [[2, "water", "bowl_pink"], [6, "food_milk", "bowl_moon"], [5, "food_cocoa", "bowl_wood"]]:
+		await world([q[0]], [30], [], [["rug_round", 0.0, 0.7]])
+		State.s.bowl = q[2]
+		h.leave(); h.queue_free(); await get_tree().process_frame
+		h = Main.make("home"); Main.me.scr = h; Main.me.add_child(h); h.setup()
+		if q[1] == "water": h.water()
+		else:
+			h.food(); h.tray.queue_free(); h.tray = null
+			h.play_scene("feeding", {"id": q[1]})
+		var t := 0.0
+		var n := 0
+		while h.mode != "" and t < 30.0 and n < 6:
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			var a: Node3D = h.act
+			h.hold = a.here or t > 4.0
+			h.finger = h.cam.unproject_position(a.mouth() + Vector3(sin(t * 2.0) * 0.4, 0.70 + 0.2 * sin(t * 3.0), 0.15))
+			if a.amt > [0.0, 0.12, 0.35, 0.6, 0.82, 0.97][n] and a.stream.visible:
+				n += 1
+				await cut(a.mouth() + Vector3(0, 0.45, 0), 0.62)
+		while tiles.size() % 6: tiles.append(tiles[-1])
+		while h.mode != "": h.stop_mode()
+	save(6, "qa_v3_care_water")
+func talk() -> void:
+	await world([5, 6, 7], [30, 30, 30])
+	await wait(1.0)
+	var L := [["word_0", "word_2", "word_6"], ["ic_food", "ic_play+ic_love", "food_salmon+ic_love"], ["ic_water", "ic_sleep", "ic_angry"], ["ic_bath", "ic_treat", "ic_love+ic_star"]]
+	for l in L:
+		for i in 3:
+			h.pets[i].auto = false
+			h.pets[i].say(l[i], 5, true)
+		if l != L[-1]:                          # one cat at the very edge of the picture, at the end one outside it
+			var cam := get_viewport().get_camera_3d()
+			var q: Pet = h.pets[1]
+			for k in 200:
+				var at := cam.unproject_position(q.a.head_pos()).x
+				if absf(at - 90.0) < 8.0: break
+				q.position.x += clampf((90.0 - at) * 0.002, -0.05, 0.05)
+				await get_tree().process_frame
+		else: h.pets[1].position.x -= 1.2
+		await wait(0.9)
+		for p in h.pets: bubble_law(p)
+		await snap(540)
+	ok(M.get("bub_cut", 0) == 0, "no bubble is cut off")
+	ok(h.pets[1].bub == null or h.pets[1].bub.grow <= 0.0, "no bubble for a cat off the screen")
+	save(4, "qa_v3_care_bubbles")
+func settings_() -> void:
+	await world([0, 5], [30, 30])
+	State.s.coins = 120
+	h.leave(); h.queue_free(); h = null
+	Main.me.scr = null
+	Main.me.go("settings", null, true)
+	await wait(0.8)
+	var S: Screen = Main.me.scr
+	var sc: ScrollContainer = S.ui.find_children("*", "ScrollContainer", true, false)[0]
+	sc.scroll_vertical = 9999
+	S.code_box.text = "MotherLode"
+	await wait(0.3)
+	await snap(500)
+	S.cheat()
+	await wait(0.35)
+	await snap(500)
+	await wait(2.6)
+	S.code_box.text = "getrare"
+	S.cheat()
+	await wait(0.45)
+	await snap(500)
+	save(3, "qa_v3_care_cheats")
+	await wait(3.5)
+	S.reset()
+	await wait(0.6)
+	await snap(500)
+	Main.me.close_sheet()
+	S._sure()
+	await wait(0.6)
+	await snap(500)
+	var b: Array = Main.me.dialogs.find_children("*", "Button", true, false).filter(func(q): return "Reset Everything" in q.text)
+	ok(b.size() == 1, "the second step has the brief's button")
+	b[0].pressed.emit()
+	await wait(2.2)
+	await snap(500)
+	ok(not State.has_cat() and Main.me.name_now == "hatch" and State.s.force_rare, "after it: no cats, the comet's opening, the promise kept")
+	save(3, "qa_v3_care_reset")
+## A tap on the arcade cabinet opens the mini games, also while the cat is busy walking or in a bad mood.
+func arcade() -> void:
+	for grump in [false, true]:
+		await world([0], [30], [], [["polybius", 0.9, -0.9]])
+		h.me.c.grump = grump
+		if h.room.things.is_empty(): return ok(false, "the cabinet stands in the room")
+		var n: Node3D = h.room.things[0]
+		if not grump: h.me.walk_to(Vector3(-1, 0, 0.8))
+		await wait(0.5)
+		Main.me.name_now = "home"
+		h._tap(h.cam.unproject_position(n.to_global(Data.bounds("polybius").get_center())))
+		await wait(1.2)
+		ok(Main.me.name_now == "games", "tap on the arcade cabinet opens the mini games (grumpy: %s)" % grump)
+		h = null
+		if is_instance_valid(Main.me.scr):
+			Main.me.scr.leave()
+			Main.me.scr.queue_free()
+			Main.me.scr = null

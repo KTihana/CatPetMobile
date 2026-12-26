@@ -41,6 +41,7 @@ The camera is optional and asks first. Pictures are never sent anywhere, and a p
 
 ## Carried over
 - All 8 cats, 3 ages, personalities, and the quiz and comet opening. Rare cats still come 1 time in 20.
+- New in version 3: daily wishes, five tricks to teach, little surprises at home, toys on the real floor, trophies, a capsule machine, photo ideas with a scrapbook, shop specials, a den, a balcony and badges.
 - Four mini games, made deep instead of many: Crashy Cats, Icy Tower, Zoomies and Paw Duel.
 - The ideas behind the cats, rooms and shops. Every model has been sculpted and painted again for version 2.
 - Every tune, meow and sound recipe, re-recorded at higher quality.
@@ -52,7 +53,7 @@ The camera is optional and asks first. Pictures are never sent anywhere, and a p
 - **Step counting:** phones need a health permission for it. Not worth asking for at launch.
 - **26 of the 30 mini games, and the microphone games:** fewer things, done better.
 
-**Watch out:** version 2 brings back the five helmets with real racing drivers' names and colours, because the testers asked for them. That's fine among friends. Get permission or change them before a store release. The same goes for the names Icy Tower and Crashy Cats.
+**Watch out:** version 2 brings back the five helmets with real racing drivers' names and colours, because the testers asked for them. That's fine among friends. Version 3 adds more of the same: real car names, four wizard-school houses, a vault suit, a black dragon hoodie, a ThinkPad and the POLYBIUS cabinet. Get permission or change all of them before a store release. The same goes for the names Icy Tower and Crashy Cats.
 
 ## How it earns
 **Free game, one honest unlock, optional theme packs.**
@@ -63,9 +64,11 @@ The camera is optional and asks first. Pictures are never sent anywhere, and a p
 | **Cat Pet Plus** | €4.99 once | To be decided: while the shop is hidden, everyone can keep three cats |
 | **Theme packs** | €1.99 each | Every item of one style at once, instead of saving coins |
 
-The real-money shop is hidden in version 2 while the game is being tested.
+The real-money shop stays hidden while the game is being tested.
 
-**Not doing:** adverts, random boxes, selling coins, energy timers, subscriptions, or reminders that guilt you. The pet suits children, and those would mean ad tracking, stricter family rules and a worse game. It also breaks the promise that your cat never punishes you.
+**The capsule machine** in Town takes only coins earned by playing, and coins are never sold. So it isn't a paid random box. Keep it that way: if coins are ever sold, many countries treat it as one, and the stores ask for the odds.
+
+**Not doing:** adverts, paid random boxes, selling coins, energy timers, subscriptions, or reminders that guilt you. The pet suits children, and those would mean ad tracking, stricter family rules and a worse game. It also breaks the promise that your cat never punishes you.
 
 **What a sale leaves** (€4.99, assuming 25% VAT and a 15% store fee): 4.99 ÷ 1.25 × 0.85 = **about €3.39**. A €1.99 pack leaves about €1.35.
 
@@ -88,7 +91,8 @@ These are sums, not a forecast. If 2 in 100 players buy Plus (my assumption), co
 5. **A Mac.** Apple's tools only run on one. A rented cloud Mac is enough.
 6. **Payments.** The in-game shop is finished and works with test purchases. The real Apple and Google payment add-ons go in once the accounts and products exist.
 7. **Age and privacy forms.** The answers are short: no account, no adverts, no tracking, saves stay on the phone; the camera is used only on the device.
-8. **The name.** Check "Cat Pet" for clashes; it's very generic. Have a second name ready.
+8. **Size.** Version 3 is 457 MB. Google Play limits how big the first download may be, so check its current limit before a store release. Measured savings that need a small script over the model files and a full look afterwards: drop the unused `over` shape from body garments (18 MB), constant tangents (19 MB), rounded positions (29 MB), one shared model for the five helmets, four curtains and similar twins (9 MB). Leaving out 32-bit phones saves another 26 MB.
+9. **The name.** Check "Cat Pet" for clashes; it's very generic. Have a second name ready.
 
 ## How it's built
 - **Godot 4.7**, one project for iPhone, Android and Windows. Free, with no royalties.
@@ -100,7 +104,7 @@ These are sums, not a forecast. If 2 in 100 players buy Plus (my assumption), co
 ## After this version
 | Step | Done when |
 |---|---|
-| 1. Try it on real phones | 60 fps, comfortable text, no overheating after 20 minutes |
+| 1. Try version 3 on real phones (version 2 was tried on one Android phone) | 60 fps, comfortable text, no overheating after 20 minutes |
 | 2. Store accounts, payments, weather decision | A test purchase works on each store |
 | 3. Closed test | 12 or more people for 14 days |
 | 4. Soft launch in one country | Day-1 and day-7 return rates and Plus sales measured |

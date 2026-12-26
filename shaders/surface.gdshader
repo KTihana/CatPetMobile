@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, specular_disabled;
 // Wallpapers and floors. pat picks the drawing; UV is in room units.
 #include "res://shaders/toon.gdshaderinc"
-varying vec3 base; varying vec3 dark;
+varying vec3 base; varying vec3 dark; varying vec3 pool;
 uniform int pat = 0; uniform vec3 a; uniform vec3 b; uniform vec3 k; uniform float shade = 1.0; uniform vec2 light_at = vec2(-99.0); uniform float light_amt = 0.0;
 float sa(float d) { float w = fwidth(d) * 0.8 + 0.0008; return 1.0 - smoothstep(-w, w, d); }
 float heart(vec2 p) { p.x = abs(p.x); return max(p.x * 0.78 + abs(p.y) * 0.62 - 0.1, 0.0) < 0.001 ? length(p - vec2(0.045, 0.03)) - 0.07 : p.x + p.y > 0.12 ? length(p - vec2(0.05, 0.04)) - 0.065 : (p.x - p.y) * 0.7 - 0.075; }
@@ -30,9 +30,9 @@ void fragment() {
 	else if (pat == 25) { vec2 h = fract(p / 0.30) - 0.5; vec2 o = (vec2(hash(floor(p / 0.30)), hash(floor(p / 0.30) + 3.0)) - 0.5) * 0.5; h = (h - o) * 0.30; float d = min(abs(h.x - h.y * 0.35), abs(h.x + h.y * 0.35)) - 0.010; c = mix(a, b, sa(max(d, max(-h.y, h.y - 0.07)))); }
 	else if (pat == 26) { vec2 i = abs(fract(p / 0.7) - 0.5) * 0.7; c = mix(a, b, sa(0.338 - max(i.x, i.y))); vec2 h = floor(p / 0.17); vec2 fh = (fract(p / 0.17) - 0.5) * 0.17; c = mix(c, k, sa(length(fh) - 0.012) * step(0.72, hash(h))); }
 	c *= shade; if (light_amt > 0.0) c *= 1.0 + light_amt * (0.5 * sa(length((p - light_at) * vec2(1.0, 1.0)) - 0.95) + 0.5 * sa(length(p - light_at) - 0.6));
-	base = lin_(c); dark = shade_of(base); ALBEDO = base; EMISSION = dark;
+	base = lin_(c); pool = lamps(VERTEX, NORMAL, INV_VIEW_MATRIX); dark = shade_of(base) + pool_step(base, pool); ALBEDO = base; EMISSION = dark;
 }
 void light() {
-	if (LIGHT_IS_DIRECTIONAL) { float m = smoothstep(0.35, 0.65, ATTENUATION) * step(-0.2, dot(NORMAL, LIGHT)); SPECULAR_LIGHT += step_up(mix(dark, lit_of(base), m), dark); }
-	if (!LIGHT_IS_DIRECTIONAL) SPECULAR_LIGHT += beam_step(base, smoothstep(0.30, 0.60, ATTENUATION) * smoothstep(0.0, 0.12, dot(NORMAL, LIGHT)));
+	if (LIGHT_IS_DIRECTIONAL) { float m = sun_edge(ATTENUATION) * step(-0.2, dot(NORMAL, LIGHT)); SPECULAR_LIGHT += step_up_(mix(dark, lit_by(base, pool), m), dark); }
+	if (!LIGHT_IS_DIRECTIONAL) SPECULAR_LIGHT += beam_step(base, pool, beam_edge(ATTENUATION) * smoothstep(0.0, 0.12, dot(NORMAL, LIGHT)));
 }

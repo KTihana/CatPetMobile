@@ -1,0 +1,12 @@
+[
+{"id": "pc_ibm", "name": "Vintage Beige PC", "cat": "trinket", "price": 320, "theme": "comfy", "set": "computers"},
+{"id": "pc_modern", "name": "Modern PC Setup", "cat": "trinket", "price": 420, "theme": "y2k", "set": "computers"},
+{"id": "pc_x220t", "name": "ThinkPad X220t", "cat": "trinket", "price": 300, "theme": "skater", "set": "computers"},
+{"id": "polybius", "name": "POLYBIUS Arcade", "cat": "furn", "price": 650, "theme": "goth_grunge"},
+{"id": "guitar_stand", "name": "Ice-Blue Guitar on Stand", "cat": "furn", "price": 340, "theme": "y2k"},
+{"id": "guitar_wall", "name": "Ice-Blue Guitar on Wall", "cat": "poster", "price": 340, "theme": "y2k"},
+{"id": "desk_wood", "name": "Warm Wood Desk", "cat": "furn", "price": 240, "theme": "comfy", "set": "desks", "top": 0.62},
+{"id": "desk_goth", "name": "Dark Oak Desk", "cat": "furn", "price": 260, "theme": "goth_grunge", "set": "desks", "top": 0.62},
+{"id": "desk_skate", "name": "Workshop Desk", "cat": "furn", "price": 240, "theme": "skater", "set": "desks", "top": 0.62},
+{"id": "desk_cute", "name": "Pastel Desk", "cat": "furn", "price": 240, "theme": "cutesy", "set": "desks", "top": 0.62}
+]

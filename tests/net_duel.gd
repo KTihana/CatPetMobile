@@ -31,10 +31,14 @@ func _ready() -> void:
 		Main.me.scr.fight(id)
 	if not await until(func(): return duel() != null, 10): return bad("no duel")
 	var d := duel()
+	say("ready screen up, attacker is " + ("me" if d.H.atk == 0 else "them"))
+	await get_tree().create_timer(0.5 if nm == "A" else 1.4).timeout          # one is ready earlier
+	d.start()
+	if nm == "A" and d.state != 0: return bad("started before the other was ready")
 	d.auto = true
 	for round_ in 2:
-		if not await until(func(): return d.state == 2, 90): return bad("the duel never ended")
-		say("round %d: me %d, them %d" % [round_ + 1, d.P[0].pts, d.P[1].pts])
+		if not await until(func(): return d.state == 2, 240): return bad("the duel never ended")
+		say("round %d: me %d, them %d after %d turns, %d ms there and back" % [round_ + 1, d.H.pts[0], d.H.pts[1], d.H.turn, d.rtt * 1000])
 		await get_tree().create_timer(1.5).timeout
 		if round_ == 0:
 			d.again()

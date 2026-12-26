@@ -4,6 +4,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from prop import *
 import cat_build as B
+B_ = B
 from cat_shape import field, STAGES
 G_ = {}
 def ss32(a, b, x): return ss(a, b, x).astype(F)
@@ -23,6 +24,20 @@ class Bits:
     def front(s, down, y=0., th=0.):
         """A point on the chest: metres below the collar, y to the side."""
         down, y = np.broadcast_arrays(np.atleast_1d(np.asarray(down, float)), np.atleast_1d(np.asarray(y, float))); z0 = s.nb[2] - .02; o = np.stack([np.full(len(down), s.ch[0] - .05), y * .6, z0 - down], 1); d = np.stack([np.ones(len(down)), y * .4 / .3, -.25 * np.ones(len(down))], 1); return s.cast(o, d, th)
+# Room for a neck: the ring's inner radius for every age and build, measured on the posed cats (tests/qa_fit.gd ringplan)
+RING = {'kitten_std': .222, 'kitten_fluff': .255, 'teen_std': .205, 'teen_fluff': .245, 'adult_std': .262, 'adult_fluff': .292}
+ROW2, LINKS = 1.13, 16                                        # a second loop: how much longer, how far its front hangs down
+class Ring(Bits):
+    """Neckwear is built round a true circle: x ahead, y left, z up the neck, origin in the middle."""
+    def __init__(s, stage, var):
+        S = STAGES[stage]; s.S = S; s.stage, s.var = stage, var; s.R = RING[f'{stage}_{var}']; s.k = S['r'] / .285 * (.80 if stage == 'kitten' else 1); s.nb = np.zeros(3); s.ax = np.array([0, 0, 1.]); s.fr = np.array([1., 0, 0]); s.th = 0; s.L = .2; s.ch = np.zeros(3); s.f = s; s.info = dict(S=S, stage=stage, var=var)
+    def parts(s, p): return dict(torso=np.hypot(p[..., 0], p[..., 1]) - s.R)
+    def ring(s, u, th, n=48, lean=0.): t = np.arange(n) * 2 * math.pi / n; return np.stack([np.cos(t) * (s.R + th), np.sin(t) * (s.R + th), np.full(n, u)], 1)
+    def row(s, th, n=48):
+        """The longer loop, built as a flat circle. In the game it is a rope of 16 links that hangs down the chest and rests on what it meets."""
+        t = np.arange(n) * 2 * math.pi / n; r = (s.R + .024) * ROW2; s.beads = np.stack([np.cos(t) * r, np.sin(t) * r, 0 * t], 1); return s.beads
+    def hinge(s): return np.array([-s.R, 0, 0])
+BONES = {'bell': 'Charm', 'charm': 'Charm', 'oring': 'Charm', 'patch': 'Charm', 'tail': 'Charm', 'tail1': 'Tail_L', 'tail-1': 'Tail_R'}
 def beads(P, r):
     from scipy.spatial import cKDTree
     t = cKDTree(P); R = np.broadcast_to(np.asarray(r, float), (len(P),))
@@ -40,7 +55,7 @@ def links(P, a, b, r, close=True):
 class Garment:
     """thick, hem (0 rump .. 1 chest), sleeve (1 elbow .. 2 wrist), neck (share of the neck), cuff (how fat the rolled edges are).
     puff: quilted rolls. adds(bits) -> extra pieces (name, field, colour, paint, gloss, softness)."""
-    def __init__(s, id, col, thick=.030, hem=.14, sleeve=1.55, neck=.55, cuff=.020, res=.028, fn=None, extra=None, adds=None, puff=0, neckcuff=1.3, base=True, size=512, line=.85, sway=None): s.__dict__.update(locals())
+    def __init__(s, id, col, thick=.030, hem=.14, sleeve=1.55, neck=.55, cuff=.020, res=.028, fn=None, extra=None, adds=None, puff=0, neckcuff=1.3, base=True, size=512, line=.85, sway=None, rigid=False, cover=None): s.__dict__.update(locals())
     def clay(s, f):
         I = f.info; S, J = I['S'], I['J']; hip, ch = I['hip'], I['ch']; hx_ = hip[0] + (ch[0] - hip[0]) * s.hem; ax = I['nt'] - I['nb']; L = np.linalg.norm(ax); ax = v(*(ax / L)); nb = v(*I['nb']); k = S['r'] / .285
         def roll(e, c=1): return s.thick * k + s.cuff * k * c * np.exp(-((e - .030) / .026) ** 2)                 # e: how far inside the edge
@@ -65,13 +80,42 @@ class Garment:
             for a in A: e = a[1](p).astype(F); d = e if d is None else smin(d, e, a[5])
             return d
         return g
+    def build_ring(s, stage, var):
+        B = Ring(stage, var); shell = lambda f_: lambda p: smax(f_(p).astype(F), -(B.parts(p)['torso'] + .006 * B.k), .006)
+        A = [(a[0], shell(a[1]), *a[2:]) if a[0] in ('patch', 'tail') else a for a in s.adds(B)]                    # hanging cloth is thin: without an inner face it is a block that reaches to the middle of the neck
+        g = lambda p: s._melt(A, p); x = np.arange(-.62, .621, .02, dtype=F); G = np.stack(np.meshgrid(x, x, x, indexing='ij'), -1).reshape(-1, 3); m = g(G) < .02; lo, hi = G[m].min(0) - .03, G[m].max(0) + .03
+        P, Q, N, E = [], [], [], []; h = s.res * (.86 if stage == 'kitten' else 1); two = [i for i, a in enumerate(A) if a[0].startswith('row1')]
+        for I in [[i for i in range(len(A)) if i not in two], two]:                                         # the long row is its own piece: welded to the short one it would pull strings
+            if not I: continue
+            f_ = lambda p, I=I: s._melt([A[i] for i in I], p); p_, q_ = mesh(f_, lo, hi, h, 1, 3); Q.append(q_ + sum(map(len, P))); P.append(p_); N.append(normals(f_, p_, s.res)); E.append(np.array(I)[np.stack([A[i][1](p_.astype(F)) for i in I], 1).argmin(1)])
+        P, Q, N, E = [np.concatenate(o) for o in (P, Q, N, E)]; c = check(P, Q); front = [a for a in A if a[0].startswith('row1')]; f0 = np.array([(B.R + .024) * ROW2, 0, 0.]) if front else np.array([B.R, 0, 0.])
+        loop = ['Loop%02d' % i for i in range(LINKS)] if front else []; names = ['Ring', 'Drape', 'Charm', 'Tail_L', 'Tail_R'] + loop; par = ['', 'Ring', 'Loop00' if front else 'Ring', 'Ring', 'Ring'] + ['Ring'] * len(loop); hang = f0 + [.02 * B.k, 0, -.01 * B.k]; bh = [np.zeros(3), B.hinge(), hang] + [np.array([B.R + .03 * B.k, y * B.k, 0]) for y in (.03, -.03)] + [np.array([math.cos(i * 2 * math.pi / LINKS), math.sin(i * 2 * math.pi / LINKS), 0]) * (B.R + .024) * ROW2 for i in range(len(loop))]; W = np.zeros((len(P), len(names)), F); L = [0.] * len(names)
+        for i, a in enumerate(A):
+            m = E == i
+            if a[0].startswith('row1'):                                                                       # each bead goes as one piece between its two nearest links
+                from scipy.spatial import cKDTree
+                if not m.any(): continue
+                c_ = B.beads[cKDTree(B.beads).query(P[m])[1]]; k_ = np.mod(np.arctan2(c_[:, 1], c_[:, 0]) / (2 * math.pi) * LINKS, LINKS); lo_ = np.floor(k_).astype(int) % LINKS; w_ = k_ - np.floor(k_); at = np.flatnonzero(m); W[at, 5 + lo_] = 1 - w_; W[at, 5 + (lo_ + 1) % LINKS] += w_; continue
+            b = names.index(BONES.get(a[0], 'Ring')); W[m, b] = 1
+            if 1 < b < 5 and m.any():
+                L[b] = max(L[b], float(bh[b][2] - P[m][:, 2].min()))
+                if a[0] in ('patch', 'tail'): w = ss(.00, .10, (bh[b][2] - P[m][:, 2]) / B.k); W[m, b] = w; W[m, 0] = 1 - w
+        W = B_.blur(P, Q, W, 1, np.zeros(len(P), bool)) if any(a[0] in ('patch', 'tail') for a in A) else W; bi, bw = B_.four(W); ao = occlusion(g, P, N, .10); bh = np.array(bh); bt = bh - np.array([0, 0, 1.]) * np.maximum(np.array(L), .03)[:, None]
+        np.savez_compressed(f'build/art/{s.id}_{stage}_{var}.npz', P=P, Q=Q, N=N, bi=bi, bw=bw, ao=ao, line=np.full(len(P), s.line), rim=np.clip(ao, 0, 1), names=names, parents=par, bh=bh, bt=bt, keys=np.zeros((0, len(P), 3)), key_names=np.array([], dtype='<U4'), edges=creases(P, Q, .7)); print(s.id, stage, var, c, 'hangs', np.round(L, 3), flush=True)
+    @staticmethod
+    def _melt(A, p):
+        d = None
+        for a in A: e = a[1](p).astype(F); d = e if d is None else smin(d, e, a[5])
+        return d
     def build(s, stage, var):
+        if s.rigid: return s.build_ring(stage, var)
         f = field(stage, var); g = s.full(f); k = .86 if stage == 'kitten' else 1; lo, hi = f.lo - .08, f.hi + .08
         if not s.base:                                                                                    # small things: look for them first, then use a fine grid
             x = [np.arange(lo[i], hi[i], .03, dtype=F) for i in range(3)]; G = np.stack(np.meshgrid(*x, indexing='ij'), -1).reshape(-1, 3); G = G[(G[:, 0] > f.info['hip'][0]) & (G[:, 2] < f.info['H'][2])]; m = g(G) < .03; lo, hi = G[m].min(0) - .03, G[m].max(0) + .03
         P, Q = mesh(g, lo, hi, s.res * k, 1, 3)
         if s.base and not s.adds: P, Q = largest(P, Q)
         N = normals(g, P, s.res); I = f.info; bn = B.bones(I); names = [b[0] for b in bn]; W = s.follow(f, stage, var, P, Q, names)
+        W = s.settle(f, P, W, names) if s.base else W
         for h in ('Head', 'Ear_L', 'Ear_R'): W[:, names.index('Neck')] += W[:, names.index(h)]; W[:, names.index(h)] = 0                              # cloth never follows the face
         for h in [n for n in names if n.startswith('Tail') or n.startswith('BackPaw') or n.startswith('Hock')]: W[:, names.index('Pelvis')] += W[:, names.index(h)]; W[:, names.index(h)] = 0
         A = s.pieces(f) if not s.base else []; stiff = np.zeros(len(P), bool); ref = 0
@@ -86,13 +130,29 @@ class Garment:
         for i, (n_, v_) in enumerate(K):
             if n_ == 'over': v_ = v_.copy(); m = lay | (P[:, 2] + v_[:, 2] < .16); v_[m, 2] = dz(P[m, 2] + v_[m, 2]) - P2[m, 2]; K[i] = (n_, v_)
         ao = occlusion(g, P, N, .10); P = P2; np.savez_compressed(f'build/art/{s.id}_{stage}_{var}.npz', P=P, Q=Q, N=N, bi=bi, bw=bw, ao=ao, line=np.full(len(P), s.line), rim=np.clip(ao, 0, 1), names=names, parents=[b[1] or '' for b in bn], bh=[b[2] for b in bn], bt=[b[3] for b in bn], keys=np.stack([x[1] for x in K]), key_names=[x[0] for x in K], edges=creases(P, Q, .7)); print(s.id, stage, var, c, flush=True)
+    def settle(s, f, P, W, names):
+        """Round the neck opening cloth is one stiff piece, carried by the neck, so collars keep their shape; a hood rides on the chest."""
+        I = f.info; k = I['S']['r'] / .285; ax = I['nt'] - I['nb']; L = np.linalg.norm(ax); u = (P - I['nb']) @ (ax / L); front = P[:, 0] > I['ch'][0] - I['S']['r'] * .9; g = ss(s.neck * L - .085 * k, s.neck * L - .025 * k, u) * front; W = W.copy()
+        A = s.pieces(f); E = np.stack([a[1](P.astype(F)) for a in A] + [s.clay(f)['torso'](P.astype(F))], 1).argmin(1) if A else None
+        for i, a in enumerate(A):
+            m = E == i
+            if a[0] == 'collar': g[m] = 1
+            if a[0] == 'hood': W[m] = 0; W[m, names.index('Chest')] = 1; g[m] = 0
+        W *= (1 - g)[:, None]; W[:, names.index('Neck')] += g; return W
+    def reweigh(s, stage, var):
+        """Only the weights again: shape and paint stay."""
+        p = f'build/art/{s.id}_{stage}_{var}.npz'; d = dict(np.load(p, allow_pickle=True)); f = field(stage, var); names = [str(n) for n in d['names']]; W = s.follow(f, stage, var, d['P'], d['Q'], names); W = s.settle(f, d['P'], W, names)
+        for h in names:
+            to = 'Neck' if h in ('Head', 'Ear_L', 'Ear_R') else 'Pelvis' if h.startswith(('Tail', 'BackPaw', 'Hock')) else None
+            if to: W[:, names.index(to)] += W[:, names.index(h)]; W[:, names.index(h)] = 0
+        d['bi'], d['bw'] = B.four(W); np.savez_compressed(p, **d); print('weights', s.id, stage, var, flush=True)
     def follow(s, f, stage, var, P, Q, names):
         """Cloth moves with the very skin under it, so nothing pokes through when the cat sits or curls."""
         from scipy.spatial import cKDTree
         c = np.load(f'build/art/cat_{stage}_{var}.npz', allow_pickle=True); assert list(c['names']) == list(names); W0 = np.zeros((len(c['P']), len(names)), F); np.put_along_axis(W0, c['bi'].astype(int), c['bw'].astype(F), 1); keep = W0[:, [names.index(n) for n in ('Head', 'Ear_L', 'Ear_R')]].sum(1) < .6; p, W0 = c['P'][keep], W0[keep]
         d, i = cKDTree(p).query(P, k=6); w = 1 / (d + .004) ** 2; W = (W0[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1).astype(F); return B.blur(P, Q, W, 3, np.zeros(len(P), bool))
     def paint(s, stage, var, size=None):
-        b = Bake(f'build/art/{s.id}_{stage}_{var}.npz', size or s.size); f = field(stage, var); P, N = b.P, b.N; p = P.astype(F); I = f.info; J = I['J']; n = len(P); A = s.pieces(f); alpha = np.ones(n); w = .0042; col = np.zeros((n, 3)); who = np.full(n, -1)
+        b = Bake(f'build/art/{s.id}_{stage}_{var}.npz', size or s.size); f = Ring(stage, var) if s.rigid else field(stage, var); P, N = b.P, b.N; p = P.astype(F); I = f.info; J = I.get('J'); n = len(P); A = s.adds(f) if s.rigid else s.pieces(f); alpha = np.ones(n); w = .0042; col = np.zeros((n, 3)); who = np.full(n, -1)
         k = I['S']['r'] / .285
         if s.base:
             c = s.clay(f); D = np.stack([c[q](p) for q in ('torso', 'fl', 'fr')], 1); own = D[:, :3 if s.sleeve > 0 else 1].argmin(1); base_d = D[:, :3 if s.sleeve > 0 else 1].min(1)
@@ -243,7 +303,7 @@ def knit_berry():
 # ================================================================ round the neck
 def band(B, u, half, th, lean=0.):
     n = (B.ax + B.fr * lean); n = n / np.linalg.norm(n); c = B.nb + B.ax * u; return lambda p: (lambda t: np.maximum(smax(t - th, np.abs((p - c.astype(F)) @ n.astype(F)) - half, .008), -t - .012 * B.k))(B.f.parts(p)['torso'])
-def neckwear(id, adds, res=.0125, size=512, **k): return Garment(id, 'ffffff', base=False, adds=adds, res=res, size=size, sleeve=0, line=.5, **k)
+def neckwear(id, adds, res=.0125, size=512, rigid=True, **k): return Garment(id, 'ffffff', base=False, adds=adds, res=res, size=size, sleeve=0, line=.5, rigid=rigid, **k)
 def bowat(B, c, w, col, dark, tails=.0, tilt=0.):
     c = np.asarray(c, float); X = np.array([0, 1., 0]); Z = np.array([math.sin(tilt), 0, math.cos(tilt)]); Y = np.cross(X, Z) * -1; Y *= np.sign(Y[0]); w = w * B.k; o = []; fold = lambda P, N, q: (lambda a, b: mixc(q, hx(dark), .8 * ss(.65, .95, np.sin(b / (np.abs(a) + .25) * 9)) * (np.abs(a) > .2)))((P - c) @ X / w, (P - c) @ Z / w); L = lambda p: ((p - c.astype(F)) @ X.astype(F) / w, (p - c.astype(F)) @ Z.astype(F) / w, (p - c.astype(F)) @ Y.astype(F) / w)
     for x in (1, -1):
@@ -282,7 +342,7 @@ def necklace(id, rows_, col, gloss, charm=None, kind='bead', extra=None):
     def a(B):
         k = B.k; o = []
         for i, (u, r, lean) in enumerate(rows_):
-            R0 = B.ring(u * k, r * k * (.8 if kind == 'bead' else 1.45), 400, lean); L = np.linalg.norm(np.diff(R0, axis=0), axis=1).sum(); st = (r * 1.9 if kind == 'bead' else r * 3.0) * k; n = max(8, int(L / st) // 2 * 2); q = np.interp(np.arange(n) / n * L, np.r_[0, np.cumsum(np.linalg.norm(np.diff(R0, axis=0), axis=1))], np.arange(400)).astype(int); P = R0[q]; o.append(('row%d' % i, beads(P, r * k) if kind == 'bead' else links(P, r * 1.0 * k, r * .80 * k, r * .40 * k), col, None, gloss, .002)); last = (R0[0], u)
+            th = r * k * (.85 if kind == 'bead' else .95); st = (r * 1.96 if kind == 'bead' else r * 3.0) * k; n = max(8, int(round(2 * math.pi * (B.R + th) * (ROW2 if i else 1) / st / 2)) * 2); P = B.row(th, n) if i else B.ring(u * k, th, n); o.append(('row%d' % i, beads(P, r * k) if kind == 'bead' else links(P, r * 1.0 * k, r * .80 * k, r * .40 * k), col, None, gloss, .002)); last = (P[0], u)
         return o + (charm(B, last[0], k) if charm else [])
     return a
 def flat(c, B, out, th, tilt=.45):
@@ -295,21 +355,62 @@ def ch_moon(B, q, k):
     return [('charm', g, 'f3e7b8', None, .9, .002)]
 def ch_star(B, q, k): c = q + B.fr * .018 * k - B.ax * .072 * k; g, _ = flat(c, B, np.array(star(4, .078 * k, .028 * k)), .013 * k); return [('charm', g, 'ff8ad4', None, .9, .002)]
 def ch_lock(B, q, k): c = q + B.fr * .020 * k - B.ax * .052 * k; return [('charm', lambda p: box(p, tuple(c), (.020 * k, .042 * k, .036 * k), .008 * k), 'e2b34e', lambda P, N, z: mixc(z, INK, .9 * dot(P[:, 1] / k, (P[:, 2] - c[2]) / k, .008)), .9, .002)]
-G_['pearls'] = neckwear('pearls', necklace('pearls', [(.050, .0225, 0), (-.005, .0250, .10)], 'fffaf0', .95, ch_heart), .0115); G_['choker_chrome'] = neckwear('choker_chrome', necklace('choker_chrome', [(.020, .031, 0)], 'd5dcec', .95, ch_star, 'link'), .0115)
-G_['chains'] = neckwear('chains', necklace('chains', [(.045, .0190, 0), (-.030, .0210, .16)], 'c9cedc', .9, ch_moon, 'link'), .0100); G_['chain_skate'] = neckwear('chain_skate', necklace('chain_skate', [(.010, .0280, .10)], 'bfc6d6', .9, ch_lock, 'link'), .0115)
+G_['pearls'] = neckwear('pearls', necklace('pearls', [(.030, .0225, 0), (0, .0250, 0)], 'fffaf0', .95, ch_heart), .0115); G_['choker_chrome'] = neckwear('choker_chrome', necklace('choker_chrome', [(.020, .031, 0)], 'd5dcec', .95, ch_star, 'link'), .0115)
+G_['chains'] = neckwear('chains', necklace('chains', [(.030, .0190, 0), (0, .0210, 0)], 'c9cedc', .9, ch_moon, 'link'), .0100); G_['chain_skate'] = neckwear('chain_skate', necklace('chain_skate', [(.010, .0280, .10)], 'bfc6d6', .9, ch_lock, 'link'), .0115)
 def _ring(B):
     k = B.k; u = U0 * k; f0 = B.ring(u, .024 * k, 4)[0] + B.fr * .010 * k; Z = np.array([math.sin(.4), 0, math.cos(.4)]); Y = np.array([math.cos(.4), 0, -math.sin(.4)]); c = f0 - Z * .030 * k; return [('band', band(B, u, .030 * k, .022 * k), '241f2b', lambda P, N, q: mixc(q, hx('4a4456'), .8 * ln(np.abs((P - B.nb - B.ax * u) @ B.ax) / k - .020, .003)), .5, .004), ('stud', beads(B.ring(u, .022 * k, 17)[1:], .0125 * k), 'd5dae6', None, .9, .003), ('oring', lambda p: (lambda q: np.sqrt((np.hypot(q @ np.array([0, 1, 0], F), q @ Z.astype(F)) - .046 * k) ** 2 + (q @ Y.astype(F)) ** 2) - .0120 * k)(p - c.astype(F)), 'd5dae6', None, .95, .002)]
 G_['choker_ring'] = neckwear('choker_ring', _ring, .0115)
+def ch_padlock(B, q, k):
+    """A little padlock in lime enamel, its steel shackle through the front link."""
+    c = q + np.array([.030, 0, -.100]) * k; e = lambda p: (p - c.astype(F)) / k
+    def bow_(p): r = e(p); z = r[..., 2] - .045; return ((np.where(z > 0, np.sqrt((np.hypot(r[..., 1], z) - .027) ** 2 + r[..., 0] ** 2), np.sqrt((np.abs(r[..., 1]) - .027) ** 2 + r[..., 0] ** 2 + np.minimum(z + .03, 0) ** 2)) - .0095) * k).astype(F)
+    def pt(P, N, col): r = (P - c) / k; u, w = r[:, 1], r[:, 2]; f = r[:, 0] > 0; col = mixc(col, hx('7fae1c'), .8 * ln(np.maximum(np.abs(u) - .036, np.abs(w) - .030), .0025) * f); return mixc(col, INK, .95 * np.maximum(dot(u, w - .006, .0115), ss(.0065, .0045, np.abs(u)) * (w < .006) * (w > -.020)) * f)
+    return [('charm', lambda p: box(e(p), (0, 0, 0), (.021, .050, .043), .012) * k, 'b6e83a', pt, .7, .002), ('charmr', bow_, 'dfe4ee', None, .95, .002)]
+def _flychoker(B):
+    """Soap-bubble beads and one small butterfly."""
+    k = B.k; u = U0 * k; r = .0225 * k; n = int(round(2 * math.pi * (B.R + r) / (r * 1.94) / 2)) * 2; R = B.ring(u, r * .85, n); q = R[0]; c = q + np.array([.034, 0, -.092]) * k; z_ = 1.6; H = [(0, -.036), (.022, -.052), (.046, -.046), (.050, -.022), (.036, -.004), (.066, .010), (.074, .040), (.052, .052), (.022, .040), (.006, .016)]; H = [(0, -.036)] + H[1:]; O = np.array(H + [(-x, y) for x, y in H[:0:-1]]) * k * z_
+    def irid(P, N, col): h = np.mod(np.arctan2(P[:, 1], P[:, 0]) / math.pi * 4 + N[:, 2] * .55, 1) * 3; C = np.stack([hx(x) for x in ('ffb3e2', 'b7a6ff', '9be8f2', 'ffb3e2')]); i = np.minimum(h.astype(int), 2); f = (h - i)[:, None]; return C[i] * (1 - f) + C[i + 1] * f
+    g, (X, Z) = flat(c, B, O, .014 * k, .30)
+    def pt(P, N, col): a, b = (P - c) @ X / k / z_, (P - c) @ Z / k / z_; col = mixc(hx('ff7cc8') + (hx('74c8ff') - hx('ff7cc8')) * ss(-.045, .045, b)[:, None], hx('ffffff'), .9 * (dot(np.abs(a) - .046, b - .030, .0085) + dot(np.abs(a) - .032, b + .030, .0065))); return mixc(col, hx('5a3f9a'), .8 * ss(.0065, .004, np.abs(a)))
+    return [('row0', beads(R, r), 'd9c6ff', irid, .95, .002), ('charm', g, 'ff9ad6', pt, .8, .002), ('charmr', lambda p: (lambda s_: np.sqrt((np.hypot(s_[..., 0], s_[..., 2]) - .015 * k) ** 2 + s_[..., 1] ** 2) - .0058 * k)(p - (c + np.array([-.004, 0, .056]) * k).astype(F)), 'e6e9f4', None, .95, .002)]
+BONES['charmr'] = 'Charm'
+G_['chain_lock'] = neckwear('chain_lock', necklace('chain_lock', [(.012, .0350, 0)], 'aab2c4', .9, ch_padlock, 'link'), .0115); G_['choker_fly'] = neckwear('choker_fly', _flychoker, .0105)
 # ================================================================ shoulder straps, tinted in the game
 def _straps(B):
     """One band before the shoulders, one behind the arms, and a side strap to join them."""
-    k = B.k; w = .027 * k; r = B.S['r']; xg = B.ch[0] - r * .92; n = B.ax + B.fr * .35; n /= np.linalg.norm(n); c = B.nb - B.ax * .045 * k; zs = B.ch[2] - .030 * k
+    k = B.k; w = .027 * k; r = B.S['r']; xg = B.ch[0] - r * .92; n = B.ax - B.fr * .15; n /= np.linalg.norm(n); c = B.nb - B.ax * .045 * k; zs = B.ch[2] - .030 * k
     def split(p): return np.abs(p[..., 0] - xg) - w, np.abs((p - c.astype(F)) @ n.astype(F)) - w, np.maximum(np.maximum(np.abs(p[..., 2] - zs) - w, xg - p[..., 0]), (p - c.astype(F)) @ n.astype(F))
-    def g(p): q = B.f.parts(p); a, b, d = split(p); return np.minimum(smax(q['torso'] - .020 * k, np.minimum(a, b), .006), smax(np.minimum(q['torso'], np.minimum(q['fl'], q['fr'])) - .020 * k, d, .006))
+    def g(p): q = B.f.parts(p); a, b, d = split(p); T = smin(q['torso'], np.minimum(q['fl'], q['fr']) + np.maximum(B.ch[2] - r * .35 - p[..., 2], 0).astype(F) * 3, .05 * k) - .027 * k; return np.minimum(smax(q['torso'] - .027 * k, a, .006), smax(T, np.minimum(b, d), .006))      # the front band lies over the shoulders, not under them, and stays above the legs
     return [('strap', g, 'e6e6e6', lambda P, N, q: mixc(q, hx('9a9a9a'), .8 * ln(np.min(np.abs(np.stack(split(P))), 0) - .008 * k, .0025) * (np.mod((P[:, 0] + P[:, 1] + P[:, 2]) / .020, 1) < .6)), 0, .004)]
 def _sling(B):
-    k = B.k; n = np.array([.80, .52, .18]); n /= np.linalg.norm(n); c = B.hip + (B.ch - B.hip) * .72; return [('strap', lambda p: smax(B.f.parts(p)['torso'] - .020 * k, np.abs((p - c.astype(F)) @ n.astype(F)) - .026 * k, .006), 'e6e6e6', lambda P, N, q: mixc(q, hx('9a9a9a'), .8 * ln(np.abs((P - c) @ n) / k - .018, .0025)), 0, .004)]
-G_['straps'] = neckwear('straps', _straps, .016, 256); G_['sling'] = neckwear('sling', _sling, .016, 256)
+    k = B.k; n = np.array([.80, .52, .18]); n /= np.linalg.norm(n); c = B.hip + (B.ch - B.hip) * .72; return [('strap', lambda p: smax(B.f.parts(p)['torso'] - .027 * k, np.abs((p - c.astype(F)) @ n.astype(F)) - .026 * k, .006), 'e6e6e6', lambda P, N, q: mixc(q, hx('9a9a9a'), .8 * ln(np.abs((P - c) @ n) / k - .018, .0025)), 0, .004)]
+G_['straps'] = neckwear('straps', _straps, .016, 256, rigid=False); G_['sling'] = neckwear('sling', _sling, .016, 256, rigid=False)
+def covermap(key, o, T=256):
+    """For every point of a cat's skin: how far along the spine, up the neck and down the arm it sits. The shader draws the skin in under cloth with it."""
+    import zlib; from scipy.spatial import cKDTree
+    stage, var = key.split('_'); d = np.load(f'build/art/cat_{key}.npz', allow_pickle=True); u = np.load(f'build/art/cat_{key}.uv.npz'); f = field(stage, var); I = f.info; P = d['P'].astype(F); a = f.parts(P); m = np.min(list(a.values()), 0); s = {k: np.exp(-np.clip(a[k] - m, 0, 1) / .012) for k in a}; tot = sum(s.values()); s = {k: s[k] / tot for k in s}
+    hip, ch, S = I['hip'], I['ch'], I['S']; ax = I['nt'] - I['nb']; L = np.linalg.norm(ax); front = P[:, 0] > ch[0] - S['r'] * .9; R = (P[:, 0] - hip[0]) / (ch[0] - hip[0]); G = np.where(front, (P - I['nb']) @ (ax / L) / L, -1); A = np.full(len(P), -1.); lens = []
+    for k in ('fl', 'fr'): J = I['J'][k]; t = B.along(P, J); t = np.where((t <= 0), ((P - J[0]) @ (J[1] - J[0])) / ((J[1] - J[0]) @ (J[1] - J[0])), t); w = np.clip((s[k] - .35) / .3, 0, 1); A = A * (1 - w) + np.clip(t, -1, 3) * w; lens.append(np.linalg.norm(J[1] - J[0]))
+    on = 1 - np.clip((s['hl'] + s['hr'] + s['tail'] + s['head'] - .25) / .4, 0, 1); on = on * ss(.010, .040, a['tail'])          # fur round the root of the tail is always drawn: it shows through a tail hole
+    M = np.clip(np.stack([R / 1.6, (G + 1) / 2.5, (A + 1) / 4, on], 1), 0, 1)
+    uv = u['uv'].copy(); uv[:, 1] = 1 - uv[:, 1]; g = (np.stack(np.meshgrid(np.arange(T), np.arange(T)), -1).reshape(-1, 2) + .5) / T; _, i = cKDTree(uv).query(g, k=3); im = (M[u['li']][i].mean(1) * 255 + .5).astype(np.uint8); open(f'assets/models/cover_{key}.bin', 'wb').write(zlib.compress(im.tobytes(), 9)); o.setdefault('len', {})[key] = [round(float(x), 4) for x in (ch[0] - hip[0], L, lens[0])]
+def fit():
+    """Numbers the game needs: ring radius, where wings sit on the back, and what each garment covers."""
+    import json; o = dict(ring=RING, back={}, cover={}, balls=json.load(open('assets/models/wear_fit.json')).get('balls', {}))      # balls: tools/strand_check.py fit
+    for st, w in SIZES:
+        I = field(st, w).info; B = Bits(field(st, w)); r = I['S']['r']; k = B.k; p = {}
+        for n_, d in (('wing', .13 * r / .285), ('bag', .20 * r / .285)): x = I['ch'][0] - d; q = B.cast([x, 0, I['ch'][2]], [0, 0, 1])[0]; p[n_] = [round(float(q[0]), 4), round(float(q[2]), 4)]
+        o['back'][f'{st}_{w}'] = p
+    for i, g in G_.items():
+        if g.base: o['cover'][i] = [float(x) for x in (g.cover or (g.hem, g.sleeve, g.neck))] + [g.thick]
+    for q in sorted(os.listdir('build/art')):
+        if q.startswith('cat_') and q.endswith('.npz') and not q.endswith('.uv.npz'): covermap(q[4:-4], o)
+    json.dump(o, open('assets/models/wear_fit.json', 'w', newline='\n'), indent=1); print('fit', len(o['cover']), 'garments', o['back'])
 if __name__ == '__main__':
-    a = sys.argv[1:]; do = 'paint' if 'paint' in a else 'build'
-    for q in [x for x in a if ':' in x]: i, s_, w = q.split(':'); getattr(G_[i], do)(s_, w)
+    import garment as M                                                                       # one shared table, also for garment3
+    try: import garment3
+    except ModuleNotFoundError as e:
+        if e.name != 'garment3': raise
+    a = sys.argv[1:]; do = 'paint' if 'paint' in a else 'reweigh' if 'weights' in a else 'build'
+    if 'fit' in a: M.fit()
+    for q in [x for x in a if ':' in x]: i, s_, w = q.split(':'); getattr(M.G_[i], do)(s_, w)

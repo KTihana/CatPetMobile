@@ -40,12 +40,14 @@ static func mix(a: Pose, b: Pose, t: float) -> Pose:
 ## Nothing sinks: spine, tail and paws keep their own thickness above the floor.
 static func ground(S: Dictionary, p: Pose) -> void:
 	var rf: float = float(S.r) * (1.13 if S.get("fluff", false) else 1.02)
+	var up: float = p.sp[1].z - p.sp[0].z
 	for i in 4:
 		var need: float = rf * (1.0 + 0.62 * maxf(0.0, p.fat - 1.0)) * [1.02, 1.0, 1.0, 1.24 if S.get("fluff", false) else 1.05][i]
 		if p.sp[i].z < need:
 			if i == 3: p.head.z += need - p.sp[i].z
 			p.sp[i].z = need
 		p.paw[i].z = maxf(p.paw[i].z, 0.05 + 0.040 * absf(sin(p.pp[i])))
+	if up > 0.0: p.sp[1].z = maxf(p.sp[1].z, p.sp[0].z + up * 0.25)      # a lifted hip never passes the joint above it, or the pelvis turns over (fluffy kittens, sitting)
 	for i in 7: p.tail[i].z = maxf(p.tail[i].z, float(S.tr) * (1.0 if i else 0.9) + 0.005)
 static func S1(t: float) -> float: return sin(TAU * t)
 static func C1(t: float) -> float: return cos(TAU * t)
@@ -90,8 +92,9 @@ static func sit(S: Dictionary, br := 0.0, hy := -0.10, pitch := 0.0, roll := 0.0
 	p.sp = [hip, V(-0.13, 0, r * 0.8 + bl * 0.24), V(-0.02 + lean * 0.5, 0, r * 0.76 + bl * 0.46 + br * 0.008), ch]
 	var w := r * 0.50
 	p.tail = [hip + V(-r * 0.45, 0, -r * 0.45)]
+	var from := 1.16 if S.tr > S.tail * 0.25 else 0.97     # a short bushy tail starts straight back, or its root folds inside out
 	for i in range(1, 7):
-		var a := PI * 0.97 - i / 6.0 * (2.15 + sway * 0.35)
+		var a := PI * from - i / 6.0 * (2.15 + sway * 0.35)
 		var R: float = r * 1.25 + S.tail * 0.10
 		p.tail.append(V(hip.x + cos(a) * R, -sin(a) * R * 1.18, S.tr * 1.05 + maxf(0, i - 3) * (0.035 + 0.05 * tup + 0.035 * sway)))
 	p.paw = [V(0.36 + lean * 0.3, w * 0.72, 0.05), V(0.38 + lean * 0.3, -w * 0.72, 0.05), V(0.13, r * 1.02, 0.05), V(0.13, -r * 1.02, 0.05)]
@@ -234,10 +237,12 @@ static func tumble(S: Dictionary, a: float) -> Pose:
 	p.fw = V(cos(a - 1.2), 0, sin(a - 1.2))
 	return p
 
-const PERIOD := {"sit": 1.6, "happy": 0.96, "groom": 0.8, "stretch": 1.5, "loaf": 1.7, "sleep": 2.4, "knead": 0.9, "pounce": 0.8, "eat": 0.66, "bat": 0.72, "grump": 1.4, "scared": 0.4, "desk": 0.9, "walk": 0.76, "run": 0.45, "stand": 1.8, "tumble": 0.45, "crouch": 0.7, "roll": 3.0, "wave": 0.8, "ride": 1.2, "yawn": 1.9, "watch": 4.0, "headbob": 0.62, "twirl": 1.05, "tippytap": 0.42, "chew": 0.5, "lick": 0.85, "bath": 2.0, "slap": 0.42, "shake": 0.16, "flop": 1.1, "swim": 1.0}
+const PERIOD := {"sit": 1.6, "happy": 0.96, "groom": 0.8, "stretch": 1.5, "loaf": 1.7, "sleep": 2.4, "knead": 0.9, "pounce": 0.8, "eat": 0.66, "bat": 0.72, "grump": 1.4, "scared": 0.4, "desk": 0.9, "walk": 0.76, "run": 0.45, "stand": 1.8, "tumble": 0.45, "crouch": 0.7, "roll": 3.0, "wave": 0.8, "ride": 1.2, "yawn": 1.9, "watch": 4.0, "headbob": 0.62, "twirl": 1.05, "tippytap": 0.42, "chew": 0.5, "lick": 0.85, "bath": 2.0, "slap": 0.42, "shake": 0.16, "flop": 1.1, "swim": 1.0, "sitpretty": 1.5, "highfive": 1.4, "rollover": 1.5, "playdead": 2.3}
 ## Where the front paws rest when the cat sits in a tub: how far ahead of it, and how high.
 static var rim := Vector2(0.42, 0.52)
-const ONCE := ["stretch", "pounce", "yawn", "twirl", "slap", "flop"]
+## High-five: where the raised paw goes, in cat space. The trick scene moves it to your finger.
+static var five := Vector3.INF
+const ONCE := ["stretch", "pounce", "yawn", "twirl", "slap", "flop", "rollover", "playdead"]
 
 static func at(n: String, S: Dictionary, t: float) -> Pose:
 	var L: float = S.L; var l: float = S.leg; var r: float = S.r; var h: float = S.head
@@ -326,9 +331,18 @@ static func at(n: String, S: Dictionary, t: float) -> Pose:
 				p.paw[i].z += (0.085 if i < 2 else 0.05) * k
 				p.pp[i] = -0.35 * k
 			return p
-		"chew":                  # nose just over the bowl, jaw working
-			var p := stand(S, -0.01, -l * 0.46, 0, 0, -h * 0.50, 0.05 * S1(t * 0.5), -0.36 + 0.05 * S1(t), PI * 0.60, -0.05, 0.25 * S1(t * 0.25), Vector2(0.12, 0.12) * maxf(0, S1(t)))
-			p.head += V(0.04, 0, 0.014 * S1(t))
+		"chew":                  # crouched at the bowl: rump down, chest low, nose just over the food, jaw working
+			var p := sit(S)
+			var was: Vector3 = p.sp[0]
+			var hip := V(-L * 0.36, 0, r * 0.88)
+			var ch := V(L * 0.46, 0, l * 0.54 + r * 0.42 + 0.01)
+			p.sp = [hip, hip.lerp(ch, 0.33) + V(0, 0, r * 0.22), hip.lerp(ch, 0.67) + V(0, 0, r * 0.18), ch]
+			p.paw = [V(L * 0.46, r * 0.62, 0.05), V(L * 0.49, -r * 0.62, 0.05), V(hip.x + 0.24, r * 1.02, 0.05), V(hip.x + 0.24, -r * 1.02, 0.05)]
+			for i in 7: p.tail[i] += V(hip.x - was.x, 0, 0)
+			p.head = ch + V(r * 0.55 + h * 0.35 + L * 0.04 + 0.04, 0, r * 0.55 + h * 0.12 + S.neck * 0.6 + 0.014 * S1(t))
+			p.hr = V(0.03 * S1(t), -0.36 + 0.05 * S1(t), 0)
+			p.ears = Vector2(0.10, 0.10) * (0.5 - 0.5 * C1(t))
+			p.fat = 1.08
 			return p
 		"lick":
 			var p := sit(S, S1(t), 0.10 * S1(t), 0.16, 0.10 * S1(t), 0.5 * S1(t), Vector2(0.15, 0.15))
@@ -362,6 +376,65 @@ static func at(n: String, S: Dictionary, t: float) -> Pose:
 		"ride":
 			var p := sit(S, S1(t), 0, 0, 0.08 * S1(t), 0.8 * S1(t), Vector2(0.4, 0.4), 0.04)
 			return p
+		"sitpretty":             # up on its haunches, front paws tucked under the chin
+			var p := sit(S, S1(t), 0.05 * S1(t * 0.5), 0.16, 0.06 * S1(t), 0.7 * S1(t), Vector2(0.15, 0.15), -0.05, 0.5)
+			var up := V(-0.02, 0.018 * S1(t), S.L * 0.13)
+			p.sp[1] += up * 0.2
+			p.sp[2] += up * 0.6
+			p.sp[3] += up
+			p.head += up
+			for i in 2:
+				var sg := 1.0 if i == 0 else -1.0
+				p.paw[i] = p.sp[3] + V(r * 0.80 + l * 0.12, sg * r * 0.42, -r * 0.42 + 0.020 * S1(t * 2 + (0.0 if i == 0 else 0.35)))
+				p.pp[i] = -0.75
+			return p
+		"highfive":              # one paw up, to wherever your finger is
+			var p := sit(S, S1(t), -0.10, 0.14, 0.10 + 0.03 * S1(t), 0.8 * S1(t), Vector2(0.1, 0.1), -0.01)
+			var sh: Vector3 = p.sp[3] + V(0.02, -r * 0.50, -r * 0.25)
+			var to: Vector3 = five if five.is_finite() else sh + V(r * 1.35, -r * 1.70, r * 0.95 + 0.015 * S1(t))
+			var d := to - sh
+			d.x = maxf(d.x, r * 1.1)
+			d.y = minf(d.y, -r * 1.35)      # beside the big head, never behind it
+			p.paw[1] = sh + d.limit_length(r * 2.7)
+			p.pp[1] = 1.30
+			return p
+		"rollover":              # once all the way round, nose to tail
+			var k := sm((t - 0.06) / 0.86)
+			var a := TAU * k
+			var up := sin(PI * k)
+			var c := r * 1.06 + 0.045 * minf(1.0, up * 3.0)      # a little higher while it turns, so no thigh goes through the floor
+			var p := loaf(S, 0, 0, 0, Vector2(0.35, 0.35) + Vector2(0.6, 0.6) * up, 0, 0, h * 0.16)
+			var turn := func(x: float, y: float, z: float) -> Vector3: return V(x, y * cos(a) - z * sin(a), c + y * sin(a) + z * cos(a))
+			for i in 4: p.sp[i].z = lerpf(p.sp[i].z, c, minf(1.0, up * 3.0))
+			var out := lerpf(c - 0.06, r * 0.95 + l * 0.42, sm(up * 1.3))
+			var tuck := minf(1.0, up * 4.0)
+			for i in 4:
+				var sg := 1.0 if i % 2 == 0 else -1.0
+				p.paw[i] = p.paw[i].lerp(turn.call(L * (0.36 if i < 2 else -0.24) + 0.03 * sg, sg * r * 0.55, -out), tuck)
+				p.pp[i] = 1.1 * up
+			var hz: float = p.head.z - c
+			var hx: float = p.head.x
+			p.head = turn.call(hx, 0.0, hz)
+			p.head.z = maxf(p.head.z, h * 1.13 + float(S.ear) * 0.75 * maxf(0.0, -cos(a)))
+			p.twist = a if k < 0.5 else a - TAU
+			p.hr = V(0, 0.04, p.twist)
+			return p
+		"playdead":              # a paw to the heart, a wobble, and down it goes with four stiff legs
+			var hurt := sit(S, 0, 0.25, 0.42, -0.16, 0, Vector2(0.5, 0.5), -0.05)
+			hurt.paw[1] = hurt.sp[3] + V(r * 0.95, r * 0.10, -r * 0.10)
+			hurt.pp[1] = 0.8
+			if t < 0.16: return mix(sit(S), hurt, sm(t / 0.12))
+			if t < 0.34:
+				hurt.hr.z += 0.22 * sin((t - 0.16) / 0.18 * TAU * 1.5)
+				hurt.head.y += 0.05 * sin((t - 0.16) / 0.18 * TAU * 1.5)
+				return hurt
+			var down := at("roll", S, 0.0)
+			var stiff := sm((t - 0.46) / 0.10)
+			for i in 4: down.paw[i] = down.paw[i].lerp(V((L * 0.34 if i < 2 else -L * 0.26), r * (0.52 if i % 2 else -0.52), r * 1.35 + l * 1.02), stiff)
+			for i in 4: down.pp[i] = 1.45
+			down.hr.x = 0.10
+			if t > 0.52 and t < 0.66: for i in 4: down.paw[i].x += 0.03 * sin((t - 0.52) / 0.14 * TAU * 2.0 + i)      # one last twitch
+			return mix(mix(hurt, loaf(S), sm((t - 0.34) / 0.07)), down, sm((t - 0.38) / 0.12))
 		"walk": return walk(S, t)
 		"run": return run(S, t)
 		"tumble": return tumble(S, -TAU * t)

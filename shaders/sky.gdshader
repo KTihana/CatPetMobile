@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 // Flat, stepped sky for windows and outdoors. kind: 0 clear 1 cloud 2 rain 3 snow 4 fog 5 storm 6 space
 uniform int kind = 6; uniform float day = 1.0; uniform float dusk = 0.0; uniform float aspect = 1.0; uniform float zoom = 1.0;
-uniform bool hills = true; uniform float scroll = 0.0; uniform float bolt = 0.0; uniform float horizon = 0.22;
+uniform bool hills = true; uniform float scroll = 0.0; uniform float bolt = 0.0; uniform float horizon = 0.22; uniform float sun_at = 0.27; uniform float sun_size = 1.0; uniform bool falling = true;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 lin(vec3 c) { return c; }
 float puff(vec2 p) { float d = length(p * vec2(0.8, 1.4)) - 0.16; d = min(d, length(p - vec2(0.17, -0.03)) - 0.11); d = min(d, length(p + vec2(0.18, 0.03)) - 0.10); return max(d, -p.y - 0.09); }
@@ -30,7 +30,7 @@ void fragment() {
 		vec3 nt = lin(vec3(0.12, 0.13, 0.32)), nb = lin(vec3(0.33, 0.28, 0.56)); vec3 st = lin(vec3(0.55, 0.45, 0.80)), sb = lin(vec3(1.0, 0.70, 0.58));
 		float b = clamp(wash(clamp(y, 0.0, 1.0) * 4.0 + 0.5, p.x) / 4.0, 0.0, 1.0); vec3 dc = mix(db, dt, b), nc = mix(nb, nt, b), sc = mix(sb, st, b); c = mix(nc, dc, day); if (kind < 2) c = mix(c, sc, dusk * 0.85);
 		if (kind < 2) c = stars(p, c, clamp(1.0 - day * 1.6, 0.0, 1.0) * (kind == 0 ? 1.0 : 0.4));
-		if (kind < 2) { vec2 s = p - vec2(0.27 * aspect, 0.55 + 0.27 * max(day, 1.0 - day * 2.0)); if (day > 0.4) { c = mix(mix(c, vec3(1.0, 0.95, 0.75), 0.35), c, step_aa(length(s) - 0.12)); c = mix(lin(vec3(1.0, 0.90, 0.50)), c, step_aa(length(s) - 0.08)); } else { float m = max(length(s) - 0.08, 0.075 - length(s - vec2(0.045, 0.025))); c = mix(lin(vec3(1.0, 0.97, 0.82)), c, step_aa(m)); } }
+		if (kind < 2) { vec2 s = p - vec2(sun_at * aspect, 0.55 + 0.27 * max(day, 1.0 - day * 2.0)); s /= sun_size; if (day > 0.4) { c = mix(mix(c, vec3(1.0, 0.95, 0.75), 0.35), c, step_aa(length(s) - 0.12)); c = mix(lin(vec3(1.0, 0.90, 0.50)), c, step_aa(length(s) - 0.08)); } else { float m = max(length(s) - 0.08, 0.075 - length(s - vec2(0.045, 0.025))); c = mix(lin(vec3(1.0, 0.97, 0.82)), c, step_aa(m)); } }
 		int nc2 = kind == 0 ? 3 : 6; vec3 cl = mix(lin(vec3(0.34, 0.32, 0.55)), kind == 5 ? lin(vec3(0.50, 0.50, 0.66)) : kind == 0 ? vec3(1.0) : lin(vec3(0.93, 0.94, 0.99)), max(day, 0.12));
 		for (int i = 0; i < nc2; i++) { float fi = float(i); float xx = mod(fi * 0.43 + TIME * (0.006 + 0.003 * mod(fi, 3.0)) - scroll * 0.3, aspect + 0.9) - aspect * 0.5 - 0.45; vec2 cp = p - vec2(xx, 0.60 + 0.30 * hash(vec2(fi, 3.0))); float d = puff(cp / (0.8 + 0.5 * hash(vec2(fi, 9.0)))); c = mix(mix(cl * 0.86, cl, step_aa(cp.y + 0.01)), c, step_aa(d)); }
 	}
@@ -39,7 +39,7 @@ void fragment() {
 		float nk = kind == 6 ? 1.0 : mix(0.30, 1.0, day); float sx = p.x + scroll;
 		c = mix(h1 * nk, c, step_aa(y - hz - 0.08 - 0.06 * sin(sx * 3.1 + 1.0) - 0.02 * sin(sx * 7.0))); c = mix(h2 * nk, c, step_aa(y - hz + 0.03 - 0.05 * sin(sx * 4.0 + 3.0))); }
 	if (kind == 4) c = mix(c, lin(vec3(0.88, 0.90, 0.95)) * mix(0.4, 1.0, day), 0.35 + 0.35 * step_aa(sin(y * 14.0 + sin(p.x * 2.0 + TIME * 0.2) * 2.0)));
-	if (kind == 2 || kind == 5) for (int i = 0; i < 2; i++) { float fi = float(i); vec2 r = vec2(p.x * (16.0 + fi * 8.0) + y * 2.5, y * (3.2 + fi) + TIME * (6.0 + fi * 2.0)); vec2 g = floor(r), f = fract(r); if (hash(g + fi * 9.0) > 0.55) c = mix(c, lin(vec3(0.80, 0.90, 1.0)), 0.7 * (1.0 - step_aa(abs(f.x - 0.5) - 0.06)) * step(f.y, 0.45)); }
-	if (kind == 3) for (int i = 0; i < 3; i++) { float fi = float(i); vec2 r = vec2(p.x + 0.03 * sin(TIME + y * 6.0 + fi), y + TIME * (0.09 + 0.04 * fi)) * (12.0 - fi * 2.5); vec2 g = floor(r), f = fract(r) - 0.5; if (hash(g + fi * 5.0) > 0.6) c = mix(vec3(1.0), c, step_aa(length(f) - 0.09 - 0.03 * fi)); }
+	if (falling && (kind == 2 || kind == 5)) for (int i = 0; i < 2; i++) { float fi = float(i); vec2 r = vec2(p.x * (16.0 + fi * 8.0) + y * 2.5, y * (3.2 + fi) + TIME * (6.0 + fi * 2.0)); vec2 g = floor(r), f = fract(r); if (hash(g + fi * 9.0) > 0.55) c = mix(c, lin(vec3(0.80, 0.90, 1.0)), 0.7 * (1.0 - step_aa(abs(f.x - 0.5) - 0.06)) * step(f.y, 0.45)); }
+	if (falling && kind == 3) for (int i = 0; i < 3; i++) { float fi = float(i); vec2 r = vec2(p.x + 0.03 * sin(TIME + y * 6.0 + fi), y + TIME * (0.09 + 0.04 * fi)) * (22.0 - fi * 5.0); vec2 g = floor(r), f = fract(r) - 0.5; if (hash(g + fi * 5.0) > 0.6) c = mix(vec3(1.0), c, step_aa(length(f - (vec2(hash(g + 3.0), hash(g + 8.0)) - 0.5) * 0.6) - 0.07 - 0.025 * fi)); }
 	ALBEDO = mix(c, vec3(1.0), bolt);
 }

@@ -1,0 +1,17 @@
+[
+{"id": "car_rx7", "name": "RX-7 (FD)", "cat": "trinket", "price": 140, "theme": "racing", "set": "cars"},
+{"id": "car_r34", "name": "Skyline GT-R (R34)", "cat": "trinket", "price": 140, "theme": "racing", "set": "cars"},
+{"id": "car_miata", "name": "MX-5 Miata (NA)", "cat": "trinket", "price": 140, "theme": "racing", "set": "cars"},
+{"id": "car_f40", "name": "F40", "cat": "trinket", "price": 140, "theme": "racing", "set": "cars"},
+{"id": "car_959", "name": "959", "cat": "trinket", "price": 140, "theme": "racing", "set": "cars"},
+{"id": "card_rx7", "name": "RX-7 (FD) in Pack", "cat": "card", "price": 190, "theme": "racing", "set": "cars"},
+{"id": "card_r34", "name": "Skyline GT-R (R34) in Pack", "cat": "card", "price": 190, "theme": "racing", "set": "cars"},
+{"id": "card_miata", "name": "MX-5 Miata (NA) in Pack", "cat": "card", "price": 190, "theme": "racing", "set": "cars"},
+{"id": "card_f40", "name": "F40 in Pack", "cat": "card", "price": 190, "theme": "racing", "set": "cars"},
+{"id": "card_959", "name": "959 in Pack", "cat": "card", "price": 190, "theme": "racing", "set": "cars"},
+{"id": "car_rx7_rare", "name": "Midnight Purple RX-7 (FD)", "cat": "trinket", "price": 0, "theme": "racing", "set": "cars", "only": "gacha", "rarity": 3, "mesh": "car_rx7"},
+{"id": "car_r34_rare", "name": "Gold Chrome Skyline GT-R (R34)", "cat": "trinket", "price": 0, "theme": "racing", "set": "cars", "only": "gacha", "rarity": 3, "mesh": "car_r34"},
+{"id": "car_miata_rare", "name": "Cherry Blossom MX-5 Miata (NA)", "cat": "trinket", "price": 0, "theme": "racing", "set": "cars", "only": "gacha", "rarity": 3, "mesh": "car_miata"},
+{"id": "car_f40_rare", "name": "Starlight Black F40", "cat": "trinket", "price": 0, "theme": "racing", "set": "cars", "only": "gacha", "rarity": 3, "mesh": "car_f40"},
+{"id": "car_959_rare", "name": "Holo Silver 959", "cat": "trinket", "price": 0, "theme": "racing", "set": "cars", "only": "gacha", "rarity": 3, "mesh": "car_959"}
+]

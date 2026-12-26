@@ -3,7 +3,7 @@ extends Node
 signal coins_changed
 signal weather_changed
 signal purchased(id)
-const VER := 3
+const VER := 4
 const NEEDS := ["food", "water", "sleep", "play", "love", "bath"]
 const NEED_ICON := ["ic_food", "ic_water", "ic_sleep", "ic_play", "ic_love", "ic_bath"]
 const PERS := ["Loving", "Playful", "Calm", "Curious", "Sassy"]
@@ -52,6 +52,16 @@ func fresh() -> void:
 		"wx": {"kind": 6, "t": 18.0, "rise": 420, "set": 1140, "at": 0},
 		"set": {"attention": 1, "quiet": false, "music": 0.6, "sound": 0.9, "haptics": true, "tilt": true, "cam": false, "retro": false, "bed": 1350, "wake": 450, "cold": 5.0, "city": "Zagreb", "study": 25, "rest": 5, "weather": true}}
 	for i in STARTERS: s.inv[i] = 1
+	s.merge(new_fields(), true)
+## Everything version 4 added. Old saves get these on loading.
+func new_fields() -> Dictionary:
+	return {"rooms": {"den": {"open": false, "wall": "wall_brick", "floor": "floor_dark", "curtain": "", "lights": "", "things": []},
+			"nook": {"open": false, "wall": "wall_brick", "floor": "floor_wood", "curtain": "", "lights": "", "things": []}},
+		"where": "room",                 # which room is on screen: room, den, nook
+		"force_rare": false,             # getrare: the next new cat is luna, cosmo or commet
+		"stats": {},                     # note(): how often things happened, for badges
+		"wishes": {"day": 0, "list": []}, "tricks": {}, "badges": [], "stickers": [], "prompts": {"day": 0, "list": []},
+		"trophies": [], "gacha": {"pulls": 0, "got": {}}, "lamps_told": false}
 
 # --- saving: two alternating files, each with a checksum, so a crash mid-write can't lose the cat
 func _path(k: int) -> String: return folder.path_join("catpet_%d.save" % k)
@@ -78,6 +88,8 @@ func load_game() -> bool:
 	for c in s.cats:
 		c.kind = int(c.kind)
 	migrate()
+	if int(s.get("gift", 0)) > now(): s.gift = now()      # the phone's clock was put back: nothing may wait for a day that is far away
+	if int(s.wx.at) > now(): s.wx.at = 0
 	var gap: int = now() - int(s.last)
 	if gap > 0 and s.cats.size(): sim(mini(gap, 86400 * 3))
 	s.last = now()             # that absence has been lived through
@@ -106,11 +118,28 @@ func migrate() -> void:
 		var old: bool = not c.has("bond")
 		var base := {"bond": 0.0, "known": [], "seen_grown": int(c.get("grown", 0)), "pet_day": 0, "pet_got": 0.0, "tired": 0.0, "grump": false}
 		for k in base: if not c.has(k): c[k] = base[k]
-		if old: c.bond = minf(150.0, float((now() - int(c.born)) / 86400) * 6.0)      # days already spent together count
+		if old: c.bond = clampf(float((now() - int(c.born)) / 86400) * 6.0, 0.0, 150.0)      # days already spent together count
 		c.known = c.known.filter(func(k): return k in ["food", "toy", "spot"])
 	if not s.get("diary") is Array: s.diary = []
 	s.diary = s.diary.filter(func(e): return e is Dictionary and e.has("t") and e.has("text"))
 	if not s.get("stamps") is Dictionary or not s.stamps.has("got"): s.stamps = {"day": 0, "got": [], "full": 0}
+	var nf := new_fields()                              # version 4: more rooms, wishes, tricks, badges, gachapon
+	for k in nf:
+		if typeof(s.get(k)) != typeof(nf[k]) and not (s.get(k) is float and nf[k] is int): s[k] = nf[k]
+		elif nf[k] is Dictionary: s[k].merge(nf[k])
+	for k in ["den", "nook"]:
+		if not s.rooms.get(k) is Dictionary: s.rooms[k] = nf.rooms[k]
+		s.rooms[k].merge(nf.rooms[k])
+		s.rooms[k].things = s.rooms[k].things.filter(func(t): return t is Dictionary and Data.items.has(t.get("id", "")))
+		for f in ["wall", "floor"]: if not Data.items.has(s.rooms[k][f]): s.rooms[k][f] = nf.rooms[k][f]
+		for f in ["curtain", "lights"]: if s.rooms[k][f] != "" and not Data.items.has(s.rooms[k][f]): s.rooms[k][f] = ""
+	for r in all_rooms(): for t in r.things:            # a place that is not a number (saved as null) would stop the whole room from being built
+		for f in ["x", "y", "z", "r"]:
+			if not t.has(f) or ((t[f] is float or t[f] is int) and is_finite(t[f])): continue
+			if f in ["x", "z"]: t[f] = 0.0
+			else: t.erase(f)
+	if not (s.where in ["room", "den", "nook"]) or (s.where != "room" and not s.rooms[s.where].open): s.where = "room"
+	for c in s.cats: if not (c.get("at", "") in ["room", "den", "nook"]): c.at = "room"
 	s.ver = VER
 	s.refund = back + int(s.get("refund", 0))          # shown once at home
 func save_now() -> void:
@@ -143,9 +172,10 @@ func _process(dt: float) -> void:
 		s.last_sim = now()
 		if s.cats.size() and gap > 0: sim(mini(gap, 86400 * 3))
 		_tick = 0
-		if now() - int(s.wx.at) > 3600 and now() - _wx_try > 300: fetch_weather()
+		if absi(now() - int(s.wx.at)) > 3600 and absi(now() - _wx_try) > 300: fetch_weather()
 func _notification(w: int) -> void:
-	if w in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and s.has("cats"): save_now()
+	if w in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and s.has("cats"):
+		if _dirty > 0 or _since > 0.5: save_now()      # leaving sends two of these at once: writing both files in one breath would leave no older copy to fall back on
 	if w == NOTIFICATION_APPLICATION_RESUMED and s.has("cats"):
 		s.last_sim = int(s.last)
 		_tick = 99
@@ -171,16 +201,23 @@ func hatch(kind: int) -> Dictionary:
 	s.cats.append(c)
 	s.active = s.cats.size() - 1
 	s.hatched += 1
+	if kind >= 5: s.force_rare = false                 # the promise of "getrare" is kept
 	remember("star", "%s fell from the sky" % c.name, c)
+	note("hatched", kind)
 	save_now()
 	return c
-func hatch_kind(quiz: int) -> int: return randi_range(5, 7) if randi() % 20 == 0 else clampi(quiz, 0, 4)
+## One comet in twenty brings a rare cat; after "getrare" the next one surely does, if possible one you do not have yet.
+func hatch_kind(quiz: int) -> int:
+	if not s.get("force_rare", false): return randi_range(5, 7) if randi() % 20 == 0 else clampi(quiz, 0, 4)
+	var new_ := [5, 6, 7].filter(func(k): return not s.cats.any(func(c): return int(c.kind) == k))
+	return (new_ if new_.size() else [5, 6, 7]).pick_random()
 
 func asleep_hours(kind := -1) -> bool:
 	var m := minute()
 	var a: int = int(s.set.bed)
 	var b: int = int(s.set.wake)
-	if kind == 4: a = (a + 60) % 1440        # Spooks is a night owl
+	if a == b: return false                  # no night at all
+	if kind == 4 and posmod(b - a, 1440) > 60: a = (a + 60) % 1440        # Spooks is a night owl
 	return (m >= a and m < b) if a < b else (m >= a or m < b)
 func sim(sec: float) -> void:
 	var h := sec / 3600.0
@@ -242,11 +279,36 @@ func earn(n: int) -> int:
 			got += 1
 	add_coins(got)
 	return got
-## Secret codes for testers. Returns the coins given, 0 for an unknown code. Works as often as you like.
-func redeem(code: String) -> int:
-	if code.strip_edges().to_upper() != "MEOWMONEY": return 0
-	add_coins(10000)
-	return 10000
+## Cheat codes, big or small letters. {"coins": n}, {"rare": true}, or {} for a code nobody knows. They work as often as you like.
+const CHEATS := {"MEOWMONEY": 10000, "MOTHERLODE": 5000}
+func cheat(code: String) -> Dictionary:
+	code = code.strip_edges().to_upper()
+	if code == "GETRARE":
+		s.force_rare = true
+		save_now()
+		return {"rare": true}
+	if not CHEATS.has(code): return {}
+	add_coins(CHEATS[code])
+	return {"coins": CHEATS[code]}
+func redeem(code: String) -> int: return int(cheat(code).get("coins", 0))
+## A brand-new game. Cats, rooms, coins and the diary go, on disk too. What belongs to the person stays: the settings,
+## anything bought with real money, and a promised rare cat.
+func reset() -> void:
+	var keep := {"set": s.set.duplicate(true), "plus": bool(s.get("plus", false)), "packs": s.get("packs", {}).duplicate(), "force_rare": bool(s.get("force_rare", false)), "wx": s.wx.duplicate()}
+	var seq := int(s.seq)
+	var dir := folder.path_join("diary")
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(dir)):
+		var ours := RegEx.create_from_string("^m\\d+_\\d+\\.jpg$")          # only pictures the diary itself made
+		for f in DirAccess.get_files_at(dir): if ours.search(f): DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(f)))
+	fresh()
+	s.merge(keep, true)
+	for p in s.packs: for it in pack_items(p): s.inv[it] = 1
+	s.last_sim = now()
+	s.seq = seq
+	var old := _slot
+	save_now()                         # the new game first, then the old one goes: at no moment is there nothing on disk
+	if _slot != old and FileAccess.file_exists(_path(old)): DirAccess.remove_absolute(ProjectSettings.globalize_path(_path(old)))
+	coins_changed.emit()
 func have(id: String) -> int: return int(s.inv.get(id, 0))
 func give(id: String, n := 1) -> void:
 	s.inv[id] = have(id) + n
@@ -262,12 +324,24 @@ func buy(id: String) -> bool:
 	if int(s.coins) < p: return false
 	add_coins(-p)
 	give(id, 3 if Data.items[id].cat == "food" and p < 10 else 1)
+	note("bought", id)
 	return true
 func placed(id: String) -> int:
 	var n := 0
-	for t in s.room.things:
-		if t.id == id: n += 1
+	for r in all_rooms():
+		for t in r.things: if t.id == id: n += 1
 	return n
+## The room on screen, and every room there is. Same shape: wall floor curtain lights things.
+func here() -> Dictionary: return s.room if s.where == "room" else s.rooms[s.where]
+func all_rooms() -> Array: return [s.room, s.rooms.den, s.rooms.nook]
+## Something happened. Wishes, badges, trophies and photo prompts listen to this one signal.
+## what: fed(food) watered bathed slept petted played_toy(toy) treat trick(name) bought(item) placed(item) dressed(item) visit(shop 0..2)
+##       game(name, score) photo({cats, wear, asleep}) gacha(item) hatched(kind) comforted chirped
+signal did(what, info)
+func note(what: String, info: Variant = null) -> void:
+	s.stats[what] = int(s.stats.get(what, 0)) + 1
+	did.emit(what, info)
+	touch()
 
 # --- real money. Test purchases only, until the store accounts exist (PLAN.md).
 const PRICES := {"plus": "€4.99", "pack": "€1.99"}
@@ -437,7 +511,7 @@ func photo_pose(c: Dictionary) -> Array:
 
 # --- friendship: ten levels, only ever up
 const BOND := [0, 12, 30, 55, 90, 135, 190, 260, 345, 450]
-const PERKS := ["", "Blinks slowly back at you", "Follows your finger", "Brings morning gifts", "Rolls over for you", "Kneads your lap", "Comes when you tap the floor", "Dances hello", "Brings better gifts", "Best friends for ever"]
+const PERKS := ["", "Blinks slowly back at you", "Follows your finger", "Brings morning gifts", "Rolls over for you", "Kneads your lap", "Comes when you tap the floor", "Dances hello", "Brings better gifts", "Best friends forever"]
 signal bond_up(c, level)
 func bond_level(c: Dictionary) -> int:
 	var l := 1
@@ -492,7 +566,7 @@ func stamp(what: String) -> void:
 	stamped.emit(what, done)
 
 # --- the diary: small moments, some with a picture
-const DIARY_MAX := 80
+const DIARY_MAX := 240
 func remember(k: String, text: String, c := {}, pic: Image = null) -> void:
 	if not s.has("diary"): return
 	var e := {"t": now(), "k": k, "text": text, "cat": int(c.get("kind", -1)) if c else -1}
@@ -502,7 +576,8 @@ func remember(k: String, text: String, c := {}, pic: Image = null) -> void:
 		if pic.save_jpg(folder.path_join("diary").path_join(n), 0.88) == OK: e.pic = n
 	s.diary.append(e)
 	while s.diary.size() > DIARY_MAX:
-		forget(s.diary[0])
+		var plain: Array = s.diary.slice(0, -1).filter(func(m): return m.get("pic", "") == "")      # pictures go last
+		forget(plain[0] if plain.size() else s.diary[0])
 	touch()
 func forget(e: Dictionary) -> void:
 	if e.get("pic", "") != "": DirAccess.remove_absolute(memory_path(e))

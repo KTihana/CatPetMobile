@@ -41,9 +41,10 @@ func win() -> void:
 	leap_t = -1
 	State.care(3, 55, me.c)
 	State.care(2, -6, me.c)
+	State.note("played_toy", id)
 	if id == State.fav(me.c, "toy"): State.bond(me.c, 3)
 	if State.discover(me.c, "toy", id):
-		me.say(id, 3.0, "My favourite!")
+		me.say(id + "+ic_love", 3.0, true)
 		Main.me.toast("%s's favourite toy!" % me.c.name, id, 2.6)
 	if inside: return
 	me.stop()

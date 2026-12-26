@@ -1,0 +1,131 @@
+{
+ "car_rx7": {
+  "ink": 0.0016
+ },
+ "car_r34": {
+  "ink": 0.0016
+ },
+ "car_rx7_rare": {
+  "ink": 0.0016
+ },
+ "car_r34_rare": {
+  "ink": 0.0016
+ },
+ "car_miata": {
+  "ink": 0.0016
+ },
+ "car_f40": {
+  "ink": 0.0016
+ },
+ "car_miata_rare": {
+  "ink": 0.0016
+ },
+ "car_f40_rare": {
+  "ink": 0.0016
+ },
+ "car_959": {
+  "ink": 0.0016
+ },
+ "car_959_rare": {
+  "ink": 0.0016
+ },
+ "card_r34": {
+  "ink": 0.0015
+ },
+ "card_rx7": {
+  "ink": 0.0015
+ },
+ "card_miata": {
+  "ink": 0.0015
+ },
+ "card_f40": {
+  "ink": 0.0015
+ },
+ "card_959": {
+  "ink": 0.0015
+ },
+ "mini_mindi": {
+  "ink": 0.0015
+ },
+ "mini_mochi": {
+  "ink": 0.0015
+ },
+ "mini_otto": {
+  "ink": 0.0015
+ },
+ "mini_patches": {
+  "ink": 0.0015
+ },
+ "mini_spooks": {
+  "ink": 0.0015
+ },
+ "mini_luna": {
+  "ink": 0.0015
+ },
+ "mini_cosmo": {
+  "ink": 0.0015
+ },
+ "mini_commet": {
+  "ink": 0.0015
+ },
+ "mini_ramen": {
+  "ink": 0.0015
+ },
+ "mini_ufo": {
+  "ink": 0.0015
+ },
+ "mini_frog": {
+  "ink": 0.0015
+ },
+ "mini_radio": {
+  "ink": 0.0015
+ },
+ "mini_planet": {
+  "ink": 0.0015
+ },
+ "trophy_crashy": {
+  "ink": 0.0015
+ },
+ "mini_gachapon": {
+  "ink": 0.0015
+ },
+ "trophy_zoomies": {
+  "ink": 0.0015
+ },
+ "trophy_tower": {
+  "ink": 0.0015
+ },
+ "trophy_duel": {
+  "ink": 0.0015
+ },
+ "medal_crashy": {
+  "ink": 0.002
+ },
+ "medal_tower": {
+  "ink": 0.002
+ },
+ "medal_zoomies": {
+  "ink": 0.002
+ },
+ "medal_duel": {
+  "ink": 0.002
+ },
+ "buddy_star": {
+  "glow_up": 0.55
+ },
+ "plaque_cars": {
+  "ink": 0.002
+ },
+ "gacha_crank": {
+  "ink": 0.0024
+ },
+ "capsule_top": {
+  "ink": 0.0024
+ },
+ "capsule_bottom": {
+  "ink": 0.0024
+ },
+ "gachapon": {
+  "ink": 0.0024
+ }
+}

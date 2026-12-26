@@ -27,7 +27,7 @@ def panels(cxs, cy, w, h, dark, z=1):
 # ================================================================== inside the shops
 @prop
 def counter_wood():
-    """Bruno's workbench."""
+    """The furniture shop's workbench."""
     s = Prop('counter_wood', .040, 1024, 1, .055); w = 'b77b45'
     s.part('top', lambda p: box(p, (0, .80, 0), (1.12, .060, .40), .02), 'cc9156', fn=wood(0), flow=(1, 0, 0)); s.part('body', lambda p: box(p, (0, .40, -.04), (1.02, .345, .30), .012), w, fn=lambda P, N, c: panels((-.68, 0, .68), .40, .27, .25, '4a2a1c')(P, N, wood(1)(P, N, c)))
     s.part('foot', lambda p: box(p, (0, .045, -.03), (1.06, .045, .33), .012), '7a4a2c', fn=wood(0), flow=(1, 0, 0))
@@ -41,7 +41,7 @@ def counter_bout():
     s.part('trim', lambda p: box(p, (0, .735, 0), (.685, .022, .325), .02), 'd9a43a', gloss=.7, hard=False); return s
 @prop
 def counter_case():
-    """Pepper's pastry case: wood below, open glass box above (the panes themselves are added by the shop)."""
+    """The pastry case: wood below, open glass box above (the panes themselves are added by the shop)."""
     s = Prop('counter_case', .038, 1024, 1, .055); s.part('body', lambda p: box(p, (0, .235, 0), (1.10, .235, .34), .015), 'eaf0e0', fn=lambda P, N, c: mixc(panels((-.73, 0, .73), .24, .30, .16, '3b6b62')(P, N, c), hx('57a395'), 1. * (P[:, 1] < .06)), flow=(1, 0, 0))
     s.part('deck', lambda p: box(p, (0, .49, 0), (1.14, .025, .38), .012), 'c98d52', fn=wood(0), flow=(1, 0, 0)); s.part('top', lambda p: box(p, (0, .985, -.02), (1.14, .030, .36), .012), 'c98d52', fn=wood(0), flow=(1, 0, 0))
     s.part('shelf', lambda p: box(p, (0, .735, -.06), (1.06, .012, .24), .005), 'e9ecef', gloss=.5, fine=.020, hard=False)
@@ -60,7 +60,7 @@ def register():
     s.part('crank', lambda p: smin(capsule(p, (.22, .19, -.03), (.285, .19, -.03), .012), capsule(p, (.285, .19, -.03), (.285, .285, .0), .011), .01), 'b9bfca', fine=.011, **brass()); s.part('knob', lambda p: ellipsoid(p, (.285, .305, .005), (.024, .028, .024)), '2a2430', gloss=.6, fine=.011, hard=False); return s
 @prop
 def show_turn():
-    """Bruno's turning display disc."""
+    """Turning display disc."""
     s = Prop('show_turn', .045, 1024, .9, .06); s.loft(circ(1.0, 72), bev(.050, .02), 'c98d52', (0, .10, 0), FLAT, 'disc', lambda P, N, c: mixc(mixc(wood(0)(P, N, c), INK, .8 * ss(.008, .004, np.abs(np.hypot(P[:, 0], P[:, 1]) - .90)) * (N[:, 2] > .7)), INK, .75 * ss(.008, .004, np.abs(np.mod(P[:, 1] / .25, 1) - .5) * .25) * (np.hypot(P[:, 0], P[:, 1]) < .90) * (N[:, 2] > .7)), flow=(1, 0, 0)); s.loft(circ(.84, 60), bev(.030, .01), '4a4652', (0, .028, 0), FLAT, 'base', gloss=.3); s.loft(circ(1.012, 72), bev(.016, .01), 'd9a43a', (0, .098, 0), FLAT, 'band', gloss=.8); return s
 @prop
 def show_podium():
@@ -115,7 +115,7 @@ def jar_b(): return jar('jar_b', 'e58a96', dots('fff3e0'))
 def jar_c(): return jar('jar_c', '8cbf9a', dots('f6e08a'))
 @prop
 def show_wall():
-    """Bruno's display wall: a timber frame, 2.3 x 2.3 inside, that shows a wallpaper, a picture, a shelf, lights or curtains."""
+    """Display wall: a timber frame, 2.3 x 2.3 inside, that shows a wallpaper, a picture, a shelf, lights or curtains."""
     s = Prop('show_wall', .050, 1024, .95, .06); w = 1.15; t = 'a56a3c'
     s.part('fr', lambda p: np.maximum(box(p, (0, 1.24, 0), (w + .09, 1.24, .055), .012), -box(p, (0, 1.24, .09), (w, 1.13, .07), .006)), t, fn=wood(1))
     for x in (1, -1): s.part('ft%d' % x, lambda p, x=x: smax(box(p, (x * (w + .03), .10, 0), (.045, .10, .30), .012), (p[..., 1] - .24 + np.abs(p[..., 2]) * .7) * .8, .01), '8a5a33', fn=wood(2), flow=(0, 0, 1))
@@ -169,15 +169,15 @@ def fishp(x, y, cx, cy, r): u, w = (x - cx) / r, (y - cy) / r; return np.maximum
 def ring2(a, b, w=.06): return ss(b + w, b, a) * ss(b - w * 2.2, b - w * 1.2, a)
 @prop
 def chalk_a():
-    def art(x, y, c, w, h): c = mixc(c, hx(Y_), text(x, y, "BRUNO'S", 0, .39, .13)); c = mixc(c, hx(W_), text(x, y, 'made to nap on', 0, .24, .062)); b = np.maximum(np.maximum(np.abs(x) - .25, np.abs(y + .08) - .055), 0); c = mixc(c, hx(W_), line2(np.maximum(np.abs(x) - .27, np.abs(y + .10) - .06), .006) + line2(np.maximum(np.abs(x + .17) - .07, np.abs(y + .01) - .035), .005) + ss(.012, .008, np.abs(x - .23)) * (np.abs(y + .20) < .045) + ss(.012, .008, np.abs(x + .23)) * (np.abs(y + .20) < .045)); c = mixc(c, hx(P__), heart2(x - .06, y - .08, .045)); return mixc(c, hx(M_), text(x, y, 'beds  shelves  rugs', 0, -.36, .055))
+    def art(x, y, c, w, h): c = mixc(c, hx(Y_), text(x, y, 'FURNITURE', 0, .39, .115)); c = mixc(c, hx(W_), text(x, y, 'made to nap on', 0, .24, .062)); b = np.maximum(np.maximum(np.abs(x) - .25, np.abs(y + .08) - .055), 0); c = mixc(c, hx(W_), line2(np.maximum(np.abs(x) - .27, np.abs(y + .10) - .06), .006) + line2(np.maximum(np.abs(x + .17) - .07, np.abs(y + .01) - .035), .005) + ss(.012, .008, np.abs(x - .23)) * (np.abs(y + .20) < .045) + ss(.012, .008, np.abs(x + .23)) * (np.abs(y + .20) < .045)); c = mixc(c, hx(P__), heart2(x - .06, y - .08, .045)); return mixc(c, hx(M_), text(x, y, 'beds  shelves  rugs', 0, -.36, .055))
     return chalk('chalk_a', art)
 @prop
 def chalk_b():
-    def art(x, y, c, w, h): c = mixc(c, hx(P__), text(x, y, "CLOVER'S", 0, .39, .12)); c = mixc(c, hx(W_), text(x, y, 'wear your mood', 0, .25, .062)); a = np.abs(x); c = mixc(c, hx(P__), ss(.006, -.004, np.maximum(np.abs(y + .02) - .03 - a * .42, a - .20)) * (a > .02)); c = mixc(c, hx(Y_), ss(.05, .044, np.hypot(x, y + .02))); c = mixc(c, hx(W_), text(x, y, 'try it on!', 0, -.24, .085)); return mixc(c, hx(M_), sum(star2(x - q, y + .42, .035, 4, .25) for q in (-.28, -.10, .10, .28)))
+    def art(x, y, c, w, h): c = mixc(c, hx(P__), text(x, y, 'CLOTHING', 0, .39, .12)); c = mixc(c, hx(W_), text(x, y, 'wear your mood', 0, .25, .062)); a = np.abs(x); c = mixc(c, hx(P__), ss(.006, -.004, np.maximum(np.abs(y + .02) - .03 - a * .42, a - .20)) * (a > .02)); c = mixc(c, hx(Y_), ss(.05, .044, np.hypot(x, y + .02))); c = mixc(c, hx(W_), text(x, y, 'try it on!', 0, -.24, .085)); return mixc(c, hx(M_), sum(star2(x - q, y + .42, .035, 4, .25) for q in (-.28, -.10, .10, .28)))
     return chalk('chalk_b', art, fr='e8b84e')
 @prop
 def chalk_c():
-    def art(x, y, c, w, h): c = mixc(c, hx(Y_), text(x, y, "PEPPER'S", 0, .39, .12)); c = mixc(c, hx(W_), text(x, y, 'snacks + toys', 0, .25, .062)); c = mixc(c, hx(M_), fishp(x, y, 0, .06, .17)); c = mixc(c, INK, ss(.016, .011, np.hypot(x + .13, y - .085))); c = mixc(c, hx(W_), text(x, y, 'fresh today', 0, -.13, .075)); c = mixc(c, hx(P__), text(x, y, 'tuna mousse', 0, -.26, .058)); return mixc(c, hx(W_), text(x, y, 'salmon slice', 0, -.37, .058))
+    def art(x, y, c, w, h): c = mixc(c, hx(Y_), text(x, y, 'SNACKS & TOYS', 0, .39, .082)); c = mixc(c, hx(W_), text(x, y, 'and little cars', 0, .25, .062)); c = mixc(c, hx(M_), fishp(x, y, 0, .06, .17)); c = mixc(c, INK, ss(.016, .011, np.hypot(x + .13, y - .085))); c = mixc(c, hx(W_), text(x, y, 'fresh today', 0, -.13, .075)); c = mixc(c, hx(P__), text(x, y, 'tuna mousse', 0, -.26, .058)); return mixc(c, hx(W_), text(x, y, 'salmon slice', 0, -.37, .058))
     return chalk('chalk_c', art, fr='57a395')
 @prop
 def show_special():
@@ -185,6 +185,71 @@ def show_special():
     s = Prop('show_special', .018, 512, .9, .03); s.loft(rrect(.20, .12, .03, 4), bev(.012, .006), 'fff3d6', (0, .17, 0), rx(-.22), 'card', lambda P, N, c: mixc(mixc(mixc(c, hx('c8503f'), line2(np.maximum(np.abs(P[:, 0]) - .182, np.abs(P[:, 1]) - .102), .004)), hx('c8503f'), text(P[:, 0], P[:, 1], "TODAY'S", 0, .040, .052)), INK, text(P[:, 0], P[:, 1], 'SPECIAL', 0, -.035, .062)))
     for x in (1, -1): s.part('l%d' % x, lambda p, x=x: capsule(p, (x * .10, .315, -.075), (x * .15, .01, .005), .011), 'b77b45', fine=.012, hard=False)
     s.part('b', lambda p: capsule(p, (0, .29, -.07), (0, .01, -.19), .011), 'b77b45', fine=.012, hard=False); return s
+def easel(id, col, ink, a, b, art):
+    s = Prop(id, .018, 512, .9, .03); s.loft(rrect(.25, .14, .035, 4), bev(.012, .006), col, (0, .19, 0), rx(-.22), 'card', lambda P, N, c: mixc(mixc(art(P[:, 0], P[:, 1], mixc(c, hx(ink), line2(np.maximum(np.abs(P[:, 0]) - .230, np.abs(P[:, 1]) - .120), .004))), hx(ink), text(P[:, 0], P[:, 1], a, .038, .044, .046)), hx(ink), text(P[:, 0], P[:, 1], b, .038, -.044, .052)))
+    for x in (1, -1): s.part('l%d' % x, lambda p, x=x: capsule(p, (x * .12, .35, -.078), (x * .18, .01, .005), .011), 'b77b45', fine=.012, hard=False)
+    s.part('b', lambda p: capsule(p, (0, .32, -.075), (0, .01, -.20), .011), 'b77b45', fine=.012, hard=False); return s
+def crescent(x, y, r): return np.maximum(np.hypot(x, y) - r, r * .82 - np.hypot(x - r * .48, y - r * .22))
+def dropd(x, y, r): return np.where(y > 0, np.maximum(np.abs(x) - r * np.clip(1 - y / (r * 2.1), 0, 1), y - r * 2.1), np.hypot(x, y) - r)
+@prop
+def show_rain(): return easel('show_rain', 'dff0f6', '27506b', 'RAINY DAY', 'SPECIAL', lambda x, y, c: mixc(c, hx('5b9fd0'), sum(ss(.004, -.003, dropd(x - a, y - b, .017)) for a, b in ((-.180, .050), (-.150, -.020), (-.192, -.070)))))
+@prop
+def show_night(): return easel('show_night', '2e2a5a', 'ffe6a0', 'NIGHT', 'SPECIAL', lambda x, y, c: mixc(mixc(c, hx('ffd15c'), ss(.004, -.004, crescent(x + .165, y - .015, .050))), hx('fff3d0'), sum(star2(x - a, y - b, .018, 4, .3) for a, b in ((.150, .075), (.195, .040), (-.105, .085), (-.165, -.085)))))
+def garland(id, shapes, w=1.75, n=9):
+    """Cut-out shapes on a cord, hung in place of the bunting."""
+    s = Prop(id, .03, 1024, .8, .035); f = lambda x: -.22 * (1 - (x / w) ** 2); s.sheet(tube([(x, f(x), .03) for x in np.linspace(-w, w, 33)], .010, 6), .005, '4a3a44', 'cord', wrap=True)
+    for i in range(n):
+        x = -w + (i + .5) * 2 * w / n; O, c, fn, gl = shapes[i % len(shapes)]; O = O if O is MOON_ else np.array(O, float); L = .10 + .07 * (i % 3); top = 0 if O is MOON_ else O[:, 1].max(); s.sheet(tube([(x, f(x), .03), (x, f(x) - L * .5, .03), (x, f(x) - L, .03)], .005, 5), .003, '4a3a44', 'th', wrap=True, ink=.5)
+        if O is MOON_: s.part('moon%d' % i, lambda p, x=x, y=f(x) - L - .118: moon(p, (x, y, .03), .130, .014), c, fine=.014, glow=gl, hard=False); continue
+        s.loft(resample(O, .03), bev(.014, .008), c, (x, f(x) - L - top + .012, .03), rz(.10 * math.sin(i * 2.1)), 'cut', fn, glow=gl)
+    return s
+MOON_ = 'moon'
+def moon(p, c, r, h): q = p - v(*c); x, y, z = q[..., 0], q[..., 1], q[..., 2]; d = smax(np.hypot(x, y) - r, r * .80 - np.hypot(x - r * .50, y - r * .16), .012); return smax(d, np.abs(z) - h, h * .8)
+DROP = [(.070 * math.cos(a), .070 * math.sin(a)) for a in np.linspace(math.pi - .45, 2 * math.pi + .45, 24)] + [(0, .165)]
+CLOUD = [(-.15, -.06), (.15, -.06), (.185, -.03), (.19, .01), (.165, .045), (.125, .055), (.105, .095), (.06, .12), (.01, .115), (-.03, .09), (-.075, .095), (-.115, .07), (-.13, .035), (-.17, .03), (-.19, 0), (-.18, -.04)]
+UMB = [(-.17, -.02), (-.115, .0), (-.057, -.02), (0, .0), (.057, -.02), (.115, .0), (.17, -.02), (.155, .055), (.11, .11), (.05, .145), (0, .155), (-.05, .145), (-.11, .11), (-.155, .055)]
+@prop
+def gar_night():
+    st = [(x * .12, y * .12) for x, y in star(5, 1, .5)]; sm = [(x * .085, y * .085) for x, y in star(5, 1, .5)]
+    return garland('gar_night', [(st, 'ffd97a', None, 1), (MOON_, 'fff0b8', None, 1), (sm, 'ffe9a8', None, 1)])
+@prop
+def gar_rain():
+    return garland('gar_rain', [(CLOUD, 'eef4f8', lambda P, N, c: mixc(c, hx('b9cfe0'), ss(.0, -.05, P[:, 1])), 0), (DROP, '6fb4e0', lambda P, N, c: mixc(c, hx('dff2fb'), ss(.012, .008, np.hypot(P[:, 0] + .025, P[:, 1] + .01) - .012)), 0), (UMB, 'e8705a', lambda P, N, c: mixc(c, hx('ffd97a'), 1. * (np.abs(np.abs(P[:, 0]) - .057) < .032)), 0), (DROP, '4f93c8', None, 0)])
+@prop
+def corner_rain():
+    """A stand with a folded umbrella, and a small pair of wellingtons."""
+    s = Prop('corner_rain', .030, 1024, 1, .045)
+    s.part('st', lambda p: np.maximum(lathe(p, (-.16, 0, 0), [(0, 0), (.155, 0), (.175, .46), (.150, .46), (.130, .04), (0, .04)], .004), -9), '3f6f8f', fine=.022, gloss=.5, hard=False, fn=lambda P, N, c: mixc(c, hx('dff0f6'), sum(ss(.004, -.003, dropd(np.mod(np.arctan2(P[:, 0] + .16, P[:, 2]) * .16 + o, .125) - .0625, P[:, 1] - h_, .020)) for o, h_ in ((0, .12), (.0625, .27)))))
+    for i, (a, c, c2) in enumerate(((.16, 'e8705a', 'ffd97a'), (-.20, 'ffd15c', 'fff3dc'))):
+        d = np.array([a, 1.0, -.05 - .06 * i]); d /= np.linalg.norm(d); o = np.array([-.16 + .05 * (1 if a > 0 else -1), .06, .0])
+        s.part('um%d' % i, lambda p, o=o, d=d: capsule(p, tuple(o + d * .10), tuple(o + d * .86), .030, .078) - .010 * np.cos(np.arctan2(p[..., 0] - o[0], p[..., 2]) * 5 + p[..., 1] * 9), c, fine=.018, hard=False, fn=lambda P, N, q, c2=c2: mixc(q, hx(c2), 1. * (np.mod(np.arctan2(P[:, 0] + .16, P[:, 2]) * 5 / 6.283 + P[:, 1] * 1.43, 1) < .28)))
+        tp = o + d * .86; s.part('uh%d' % i, lambda p, tp=tp, d=d: chain(p, [tuple(tp - d * .02), tuple(tp + d * .20)] + [tuple(tp + d * (.20 + .05 * math.sin(q)) + np.array([.05 - .05 * math.cos(q), 0, 0])) for q in (.5, 1.0, 1.6, 2.2, 2.8, 3.3)], [.016] * 8, .012), '8a5a33', fine=.016, hard=False)
+    for i, (x, z, a) in enumerate(((.20, .10, .25), (.40, .02, .55))):
+        M = ry(a); s.part('bo%d' % i, lambda p, x=x, z=z, M=M: (lambda q: smax(smin(capsule(q, (0, .07, 0), (0, .34, -.01), .066, .078), ellipsoid(q, (0, .055, .085), (.070, .060, .115)), .05), q[..., 1] - .33, .006))((p - v(x, 0, z)) @ M.astype(F)), 'ffce4a', fine=.018, gloss=.7, hard=False, fn=lambda P, N, c: mixc(mixc(c, hx('e8705a'), 1. * (np.abs(P[:, 1] - .305) < .022)), hx('4a3a44'), 1. * (P[:, 1] < .022)))
+    return s
+@prop
+def corner_night():
+    """A tall lantern stand: a glowing moon on a hook, stars on threads, and a stack of night-blue boxes."""
+    s = Prop('corner_night', .030, 1024, 1, .045); ir = 'd9a43a'
+    s.part('ft', lambda p: lathe(p, (0, 0, 0), [(0, 0), (.20, 0), (.20, .025), (.05, .06), (0, .06)], .005), ir, fine=.024, **brass()); s.part('po', lambda p: chain(p, [(0, .04, 0), (0, 1.35, 0), (.05, 1.52, 0), (.20, 1.58, 0), (.32, 1.50, 0)], [.020] * 5, .02), ir, fine=.022, **brass())
+    s.sheet(tube([(.32, 1.50, 0), (.32, 1.44, 0), (.32, 1.38, 0)], .006, 5), .003, '4a3a44', 'th', wrap=True, ink=.5); s.part('moon', lambda p: moon(p, (.32, 1.165, 0), .215, .034), 'fff0b8', fine=.016, glow=1, hard=False, fn=lambda P, N, c: mixc(c, hx('ffd97a'), .7 * sum(ss(.03, .02, np.hypot(P[:, 0] - .32 - a, P[:, 1] - 1.165 - b)) for a, b in ((-.12, .06), (-.10, -.10), (-.165, -.02)))))
+    for i, (x, L, r_) in enumerate(((.10, .20, .055), (.20, .40, .042))): s.sheet(tube([(x, 1.55, .02), (x, 1.55 - L / 2, .02), (x, 1.55 - L, .02)], .004, 5), .003, '4a3a44', 'th', wrap=True, ink=.4); s.loft(resample([(a * r_, b * r_) for a, b in star(5, 1, .5)], .02), bev(.012, .007), 'ffe08a', (x, 1.55 - L - r_ * .9, .02), None, 'st', glow=1)
+    stars = lambda P, N, c: mixc(c, hx('ffe6a0'), 1. * (np.sin(P[:, 0] * 31 + P[:, 2] * 17) * np.sin(P[:, 1] * 37 + 1) * np.sin(P[:, 2] * 29 + P[:, 0] * 11) > .62))
+    s.part('b1', lambda p: box(p, (.34, .13, .10), (.19, .13, .16), .015, ry(.2)), '2e2a5a', fine=.026, fn=stars); s.part('b1l', lambda p: box(p, (.34, .275, .10), (.20, .030, .17), .012, ry(.2)), '5a4a9c', fine=.026); s.part('b2', lambda p: box(p, (.32, .385, .09), (.13, .085, .12), .012, ry(-.25)), '4a3f8c', fine=.022, fn=stars); s.part('rb', lambda p: box(p, (.32, .39, .09), (.022, .090, .126), .008, ry(-.25)), 'ffd15c', fine=.018, hard=False); s.part('bw', lambda p: smin(ellipsoid(p, (.28, .50, .09), (.050, .030, .026), rz(-.4)), ellipsoid(p, (.36, .50, .09), (.050, .030, .026), rz(.4)), .015), 'ffd15c', fine=.014, hard=False); return s
+@prop
+def show_table():
+    """Low show table: 1.3 x .8, flat top at y = .50."""
+    s = Prop('show_table', .032, 1024, .95, .05); w = 'b77b45'
+    s.part('top', lambda p: box(p, (0, .472, 0), (.65, .028, .40), .012), 'cc9156', fn=wood(0), flow=(1, 0, 0)); s.part('ap', lambda p: box(p, (0, .405, 0), (.57, .045, .33), .006), w, fn=wood(0), flow=(1, 0, 0), fine=.026)
+    for x in (1, -1):
+        for z in (1, -1): s.part('l%d%d' % (x, z), lambda p, x=x, z=z: lathe(p, (x * .55, 0, z * .31), [(0, 0), (.026, 0), (.036, .06), (.028, .10), (.042, .22), (.030, .33), (.046, .36), (.046, .44), (0, .44)], .003), w, fine=.022, hard=False, fn=wood(1))
+    return s
+@prop
+def show_pegs():
+    """Peg board for card packs: six hooks, at x = -.40, 0, .40 and y = .42, -.09."""
+    s = Prop('show_pegs', .022, 1024, .9, .035); s.loft(rrect(.64, .54, .03, 3), bev(.018, .008), '57a395', (0, 0, .018), None, 'board', lambda P, N, c: mixc(mixc(c, hx('2f5f58'), ss(.009, .006, np.hypot(np.mod(P[:, 0], .08) - .04, np.mod(P[:, 1], .08) - .04)) * (np.abs(P[:, 0]) < .60) * (np.abs(P[:, 1]) < .50)), hx('fbf3e2'), 1. * (np.maximum(np.abs(P[:, 0]) - .615, np.abs(P[:, 1]) - .515) > 0)))
+    for i in range(6): x, y = -.40 + .40 * (i % 3), .42 - .51 * (i // 3); s.part('h%d' % i, lambda p, x=x, y=y: chain(p, [(x, y, .03), (x, y, .13), (x, y + .028, .145)], [.010] * 3, .004), 'c9ced8', fine=.012, **brass())
+    return s
 @prop
 def doorbell():
     s = Prop('doorbell', .016, 512, .9, .03); s.part('arm', lambda p: chain(p, [(0, 0, .01), (0, .10, .05), (0, .13, .16), (0, .06, .20)], [.012] * 4, .01), '3a3440', gloss=.4, hard=False); s.part('pl', lambda p: box(p, (0, 0, .008), (.035, .07, .010), .006), '3a3440', gloss=.4, hard=False); s.sheet(turned((0, -.13, .20), [(.008, .17), (.03, .165), (.047, .14), (.056, .10), (.064, .06), (.078, .025), (.10, 0)]), .010, 'e2b34e', 'bell', gloss=.9, wrap=True); s.part('cl', lambda p: ellipsoid(p, (0, -.135, .20), (.025, .025, .025)), '8a5a33', hard=False); s.sheet(tube([(0, -.15, .20), (.005, -.24, .20), (0, -.32, .20)], .007, 6), .003, 'c8503f', 'r', wrap=True); return s
@@ -203,7 +268,7 @@ def toque():
     s = Prop('toque', .040, 512, .85, .06); s.part('puff', lambda p: ellipsoid(p, (0, 1.72, .12), (.58, .34, .54)) + .035 * np.cos(np.arctan2(p[..., 0], p[..., 2] - .12) * 9) * ss(1.2, 1.7, p[..., 1]).astype(F), 'fffaf0', hard=False); s.part('band', lambda p: lathe(p, (0, .80, .14), [(0, 0), (.40, 0), (.42, .62), (0, .62)], .02), 'fff4e6', k=.05, hard=False, fn=lambda P, N, c: mixc(c, hx('57a395'), 1. * (np.abs(P[:, 1] - 1.02) < .055))); return s
 @prop
 def pencil_ear():
-    """Bruno's flat cap with a pencil."""
+    """The carpenter's flat cap with a pencil."""
     s = Prop('pencil_ear', .036, 512, .9, .05); s.part('cap', lambda p: smax(ellipsoid(p, (0, .96, .16), (.62, .26, .62), rx(.18)), .86 - p[..., 1] + (p[..., 2] - .16) * .18, .03), '6b5a45', hard=False, fn=lambda P, N, c: mixc(mixc(c, hx('4f4334'), .8 * (np.mod(P[:, 0], .12) < .02) + .8 * (np.mod(P[:, 2], .12) < .02)), hx('c98d52'), .5 * (np.abs(np.mod(P[:, 0] + .06, .12) - .06) < .006))); s.part('peak', lambda p: smax(ellipsoid(p, (0, .90, .74), (.46, .055, .26), rx(.30)), .45 - p[..., 2], .02), '5b4c3a', hard=False); s.part('btn', lambda p: ellipsoid(p, (0, 1.23, .12), (.05, .035, .05)), '4f4334', hard=False)
     s.part('pen', lambda p: capsule(p, (.655, 1.02, -.42), (.70, .93, .62), .042), 'f2b84b', fine=.020, hard=False, fn=lambda P, N, c: mixc(mixc(c, hx('f3dcc0'), 1. * (P[:, 2] > .50)), INK, 1. * (P[:, 2] > .59))); return s
 # ================================================================== the street
@@ -225,7 +290,6 @@ def resample(P, d=.035):
         a, b = P[i], P[(i + 1) % len(P)]; k = max(1, int(np.linalg.norm(b - a) / d)); o += [a + (b - a) * j / k for j in range(k)]
     return np.array(o)
 # little pictures for the signs, drawn in x, y within about .28
-def pic_home(x, y, c): c = mixc(c, hx('c8503f'), 1. * (np.abs(x) < .20 - (y - .02) * 1.1) * (y > .0) * (y < .19)); c = mixc(c, hx('fff3dc'), 1. * (np.abs(x) < .145) * (np.abs(y + .09) < .09)); c = mixc(c, INK, line2(np.maximum(np.abs(x) - .145, np.abs(y + .09) - .09), .006) * (y < .01) + line2(np.maximum((np.abs(x) - .20 + (y - .02) * 1.1) * .67, -y), .006)); return mixc(c, hx('e8607a'), heart2(x, y + .09, .065))
 def pic_bed(x, y, c): c = mixc(c, hx('8a5a33'), 1. * (np.abs(x + .185) < .018) * (np.abs(y + .02) < .12) + 1. * (np.abs(x - .185) < .018) * (np.abs(y + .06) < .08)); c = mixc(c, hx('3f8f9a'), 1. * (np.abs(x) < .17) * (np.abs(y + .055) < .045)); c = mixc(c, hx('fff6e4'), ss(1.05, .95, np.hypot((x + .10) / .07, (y - .01) / .042))); return mixc(c, INK, line2(np.maximum(np.abs(x) - .17, np.abs(y + .055) - .045), .006) + line2((np.hypot((x + .10) / .07, (y - .01) / .042) - 1) * .05, .005))
 def pic_bow(x, y, c): a = np.abs(x); d = np.maximum(np.abs(y + .02) - .035 - a * .55, a - .19); c = mixc(c, INK, ss(.018, .010, d)); c = mixc(c, hx('e8607a'), ss(.004, -.004, d)); c = mixc(c, INK, ss(.062, .056, np.hypot(x, y + .02))); return mixc(c, hx('f9a8b8'), ss(.048, .042, np.hypot(x, y + .02)))
 def pic_fish(x, y, c): c = mixc(c, INK, fishp(x, y + .02, -.02, 0, .195)); c = mixc(c, hx('f0957a'), fishp(x, y + .02, -.02, 0, .17)); c = mixc(c, INK, line2(np.abs(x + .07) - .0 + .9 * np.abs(y + .02) - .03, .005) * (np.abs(y + .02) < .06)); return mixc(c, INK, ss(.018, .012, np.hypot(x + .125, y - .01)))
@@ -244,8 +308,40 @@ def catsign(s, at, pic, col='fff3dc', sc=1.0, rim='8a5a33'):
     """A cat-head board on an iron bracket."""
     O = resample(HEAD) * sc; s.loft(O, bev(.035, .014), rim, at, None, 'sg', gloss=.1); I = O * .90 + [0, -.002 * sc]
     s.loft(I, bev(.010, .004), col, (at[0], at[1], at[2] + .036), None, 'sp', lambda P, N, c: mixc(pic(P[:, 0] / sc, (P[:, 1]) / sc + .02, c), hx('f0a9a0'), 0 * P[:, 0]))
-def cottage(id, wall, wfn, roof, rdark, name, pic, kind='A', awn=None, door='7a4a2c', dx=.72, trim='fbf3e2', extra=None, base='8f8a86', sign='fff3dc'):
-    s = Prop(id, .058, 1024, 1.05, .075, 1.5); hw, d, h = 1.35, .85, 2.15; s.feature = .5; WIN = []
+class Street(Prop):
+    """Things of the street are only ever seen from the front: what the camera cannot see gets hardly any room in the picture, the rest twice as sharp."""
+    tex = {}; back = True
+    def unwrap(s, *a): import props_tech; return props_tech.Prop.unwrap(s, *a)
+    def seen(s, P, Q, cell=.014):
+        T = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]); f = np.tile(np.arange(len(Q)), 2); a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; n = np.cross(b - a, c - a); ar = np.linalg.norm(n, axis=1) / 2; g = np.random.default_rng(2); k = np.repeat(np.arange(len(T)), np.floor(ar * 3 / cell ** 2 + g.random(len(T))).astype(int) + (ar > 1e-9)); u, w = g.random((2, len(k))); m = u + w > 1; u[m], w[m] = 1 - u[m], 1 - w[m]
+        p = (a[k] + (b - a)[k] * u[:, None] + (c - a)[k] * w[:, None]).astype('f4'); n = (n / (ar[:, None] * 2 + 1e-15))[k].astype('f4'); f = f[k]; ok = np.zeros(len(f))
+        for w in (-.45, 0, .45):
+            for h in (-.12, .18):
+                d = np.array([math.sin(w) * math.cos(h), math.sin(h), math.cos(w) * math.cos(h)], 'f4'); r = np.array([math.cos(w), 0, -math.sin(w)], 'f4'); q = np.cross(d, r); x, y, z = ((p @ r) / cell).astype(int), ((p @ q) / cell).astype(int), p @ d; x -= x.min(); y -= y.min(); i = x * (y.max() + 1) + y; Z = np.full(i.max() + 1, -9, 'f4'); np.maximum.at(Z, i, z); ok = np.maximum(ok, np.clip(n @ d, 0, 1) ** 1.4 * (z > Z[i] - .03))
+        return np.bincount(f, ok, len(Q)), np.bincount(f, minlength=len(Q))
+    def build(s, out='build/art'):
+        super().build(out); f = f'{out}/{s.id}.npz'; d = dict(np.load(f))
+        for h in s.sheets: h.setdefault('R', np.eye(3))
+        d['uv'] = s.unwrap(d['P'], d['Q'], d['sheet']); np.savez_compressed(f, **d)
+def slabs(s, c, x, lo, hi, half, col, fn):
+    """A pitched roof as two exact slabs, so its edges and their shadows are straight. lo, hi: (under, top) at the eaves and at the ridge, x the reach to each side."""
+    s.loft([(0, c[1] + hi[0]), (x, c[1] + lo[0]), (x, c[1] + lo[1]), (0, c[1] + hi[1])], bev(half, .010), col, (c[0], 0, c[2]), None, 'sl0', fn); s.loft([(0, c[1] + hi[1]), (-x, c[1] + lo[1]), (-x, c[1] + lo[0]), (0, c[1] + hi[0])], bev(half, .010), col, (c[0], 0, c[2]), None, 'sl1', fn)
+def even(O, step):
+    """The same outline with points at even distances, corners kept."""
+    O = np.array(O, float); L = []
+    for a, b in zip(O, np.roll(O, -1, 0)): n = max(1, int(round(np.linalg.norm(b - a) / step))); L += [a + (b - a) * i / n for i in range(n)]
+    return L
+def solid(s, O, half, col, c, name, fn=None, r=.010, flow=(1, 0, 0), step=.05):
+    """Straight timber and stone as an exact solid: clean edges, inked by the outline only. fn gets points in the space of the house."""
+    c = np.array(c, float); s.loft(even(O, step), bev(half, r), col, c, None, name, None if fn is None else lambda P, N, q: fn(P + c, N, q), flow=flow)
+def slab_(w, h, r=.012): return rrect(w, h, r, 2)
+def door_(s, z, dx, door, trim, paint):
+    dw, dh = .30, 1.05
+    arch = lambda w, y0: [(-w, y0), (w, y0)] + [(w * math.cos(a), dh + .08 + w * math.sin(a)) for a in np.linspace(0, math.pi, 33)]
+    solid(s, arch(dw + .07, .05), .055, trim, (dx, 0, z + .02), 'dfr'); solid(s, arch(dw, .14), .045, door, (dx, 0, z + .045), 'dor', lambda P, N, c: paint(P, wood(1)(P, N, c), dx, dh), .006)
+    s.part('kn', lambda p: ellipsoid(p, (dx - .20, .66, z + .11), (.030, .030, .028)), 'e2b34e', fine=.020, gloss=.9, hard=False)
+def cottage(id, wall, wfn, roof, rdark, name, pic, kind='A', awn=None, door='7a4a2c', dx=.72, trim='fbf3e2', extra=None, base='8f8a86', sign='fff3dc', porch=False):
+    s = Street(id, .058, 1024, 1.05, .075, 1.5); hw, d, h = 1.35, .85, 2.15; s.feature = .5; WIN = []
     def bounds(fg=None):                                           # the kit looks for clay up to 3.2 m only; these roofs are taller
         g = [np.linspace(a, b, n, dtype=F) for a, b, n in ((-2., 2., 41), (-.1, 4.4, 46), (-1.6, 1.7, 34))]; G = np.stack(np.meshgrid(*g, indexing='ij'), -1).reshape(-1, 3); m = s.field(G, fg) < .10; return G[m].min(0) - .06, G[m].max(0) + .06
     s.bounds = bounds
@@ -256,21 +352,18 @@ def cottage(id, wall, wfn, roof, rdark, name, pic, kind='A', awn=None, door='7a4
         s.part('gab', lambda p: prism((p[..., 2], p[..., 1]), p[..., 0], [(d, h - .1), (0, h + .95), (-d, h - .1)], hw, .01), wall, fn=wfn, flow=FL)
         s.part('ridge', lambda p: capsule(p, (-hw - .22, h + 1.11, 0), (hw + .22, h + 1.11, 0), .060), rdark, hard=False, flow=(1, 0, 0))
         for x in (1, -1): s.part('rear%d' % x, lambda p, x=x: prism((p[..., 0] - x * (hw - .02), p[..., 1] - h - 1.10), p[..., 2], [(-.17, 0), (.17, 0), (x * .07, .30)], .055, .03), rdark, hard=False)
-        cx = -dx * .62; s.part('dorm', lambda p: box(p, (cx, h + .42, .62), (.36, .34, .40), .012), wall, fn=wfn, flow=FL); s.part('dr', lambda p: np.maximum(np.maximum((np.abs(p[..., 0] - cx) * .75 + (p[..., 1] - h - 1.12)) * .8, -(np.abs(p[..., 0] - cx) * .75 + (p[..., 1] - h - 1.00)) * .8), np.maximum(np.abs(p[..., 2] - .60) - .50, h + .67 - p[..., 1])), roof, fn=lambda P, N, c: scallop(P, P[:, 2], np.abs(P[:, 0] - cx) * 1.2, c, rdark)); s.part('dg', lambda p: prism((p[..., 0] - cx, p[..., 1] - h), p[..., 2] - .62, [(-.36, .74), (.36, .74), (0, 1.02)], .39, .005), wall, fn=wfn)
+        cx = -dx * .62; s.part('dorm', lambda p: box(p, (cx, h + .42, .62), (.36, .34, .40), .012), wall, fn=wfn, flow=FL); s.loft([(cx, h + 1.00), (cx + .44, h + .67), (cx + .60, h + .67), (cx, h + 1.12)], bev(.50, .010), roof, (0, 0, .60), None, 'dr', dfn := (lambda P, N, c: np.where((N[:, 2] > .7)[:, None], hx(rdark) * R1((len(P), 1)), scallop(P, P[:, 2], np.abs(P[:, 0] - cx) * 1.2, c, rdark)))); s.loft([(cx, h + 1.12), (cx - .60, h + .67), (cx - .44, h + .67), (cx, h + 1.00)], bev(.50, .010), roof, (0, 0, .60), None, 'dl', dfn); s.part('dg', lambda p: prism((p[..., 0] - cx, p[..., 1] - h), p[..., 2] - .62, [(-.36, .74), (.36, .74), (0, 1.02)], .39, .005), wall, fn=wfn)
         up = (cx, h + .50, 1.02, .22, .24)
     else:                                                          # steep front gable
-        R = [(hw + .24, h - .22), (hw + .24, h - .06), (0, h + 1.55), (-hw - .24, h - .06), (-hw - .24, h - .22), (0, h + 1.36)]
-        s.part('roof', lambda p: prism((p[..., 0], p[..., 1]), p[..., 2], R, d + .20, .01), roof, flow=(0, 0, 1), fn=lambda P, N, c: np.where((np.abs(N[:, 2]) > .7)[:, None], mixc(mixc(c, hx(trim), R1(len(P))), INK, .0 * R1(len(P))), scallop(P, P[:, 2], np.hypot(np.abs(P[:, 0]) - hw - .24, P[:, 1] - h), c, rdark)))
+        slabs(s, (0, h, 0), hw + .24, (-.22, -.06), (1.36, 1.55), d + .20, roof, lambda P, N, c: np.where((np.abs(N[:, 2]) > .7)[:, None], hx(trim) * R1((len(P), 1)), scallop(P, P[:, 2], np.hypot(np.abs(P[:, 0]) - hw - .24, P[:, 1] - h), c, rdark)))
         s.part('gab', lambda p: prism((p[..., 0], p[..., 1]), p[..., 2], [(-hw, h - .1), (0, h + 1.40), (hw, h - .1)], d, .01), wall, fn=wfn, flow=FL)
         for x in (1, -1): s.part('ear%d' % x, lambda p, x=x: prism((p[..., 0] * x, p[..., 1] - h), p[..., 2] - d + .02, [(.05, 1.42), (.40, 1.08), (.36, 1.80)], .06, .025), rdark, hard=False)
         up = (0, h + .52, d, .25, .25)
     s.part('base', lambda p: box(p, (0, .10, 0), (hw + .05, .10, d + .05), .02), base, flow=(1, 0, 0), fn=lambda P, N, c: mixc(mixc(c, hx('6f6a6a'), .5 * (np.sin(np.floor((P[:, 0] + P[:, 2]) / .27) * 78.2) > .1)), INK, .85 * ss(.010, .005, np.abs(np.mod(P[:, 0] + P[:, 2], .27) - .135) * -1 + .135)))
     s.part('chim', lambda p: box(p, (-.95 if kind == 'A' else .80, h + .95, -.28), (.15, .42, .15), .01), 'a8553f', fn=bricks('c26a4c')); s.part('chc', lambda p: box(p, (-.95 if kind == 'A' else .80, h + 1.38, -.28), (.19, .045, .19), .012), rdark)
     z = d
-    # door with a round top and a cat flap
-    dw, dh = .30, 1.05; s.part('dfr', lambda p: np.maximum(np.minimum(np.maximum(np.abs(p[..., 0] - dx) - dw - .07, np.abs(p[..., 1] - dh / 2 - .08) - dh / 2 - .02), np.hypot(p[..., 0] - dx, p[..., 1] - dh - .08) - dw - .07), np.abs(p[..., 2] - z - .02) - .055), trim, hard=True, fine=.034)
-    s.part('dor', lambda p: np.maximum(np.minimum(np.maximum(np.abs(p[..., 0] - dx) - dw, np.abs(p[..., 1] - dh / 2 - .14) - dh / 2 + .04), np.hypot(p[..., 0] - dx, p[..., 1] - dh - .08) - dw), np.abs(p[..., 2] - z - .045) - .045), door, fine=.034, fn=lambda P, N, c: door2(P, wood(1)(P, N, c), dx, dh))
-    s.part('step', lambda p: box(p, (dx, .07, z + .22), (dw + .16, .07, .20), .02), 'b9b2aa', fine=.034); s.part('kn', lambda p: ellipsoid(p, (dx - .20, .66, z + .11), (.030, .030, .028)), 'e2b34e', fine=.020, gloss=.9, hard=False)
+    # a door with a round top
+    if not porch: door_(s, z, dx, door, trim, door2); pane(s, z, dx, False); solid(s, slab_(.46, .07, .02), .20, 'b9b2aa', (dx, .07, z + .22), 'step', r=.016)
     # the big window
     wx, wy, ww, wh = -.42, 1.02, .62, .44; glassfn = lambda P, N, c: mixc(mixc(c, hx('dff1f3'), .8 * ss(.05, .045, np.abs(np.mod(P[:, 0] + .55 * P[:, 1], .55) - .2))), hx('7fa8bd'), .5 * ss(.3, -.4, P[:, 1]))
     def win(tag, x, y, w, hh, zz, bars=(1, 1), arch=False):
@@ -293,27 +386,69 @@ def cottage(id, wall, wfn, roof, rdark, name, pic, kind='A', awn=None, door='7a4
             k = i / (m - 1); sc = abs(math.sin(k * math.pi * n))
             for j in range(8): t = min(1, j / 5); q = max(0, j - 5) / 2; G[i, j] = (a0 + (a1 - a0) * k, 1.80 - .27 * t ** 1.15 - q * (.05 + .06 * sc), z + .02 + .44 * t + .01 * q)
         s.sheet(G, .018, awn[0], 'aw', fn=lambda P, N, c, st: mixc(mixc(c, hx(awn[1]), 1. * (np.mod(np.floor(st[:, 0] * n), 2) == 0)), INK, .8 * ss(.012, .005, np.abs(st[:, 1] - 5 / 7)) + .5 * ss(.05, .02, np.abs(np.mod(st[:, 0] * n + .5, 1) - .5))), flow=(0, -1, .6))
-    # name board and hanging cat sign
-    s.loft(rrect(.86, .125, .05, 4), bev(.022, .010), trim, (-.02, 1.88, z + .27) if kind == 'A' else (-.02, 1.96, z + .045), None, 'nb', lambda P, N, c: mixc(mixc(c, hx(rdark), line2(np.maximum(np.abs(P[:, 0]) - .825, np.abs(P[:, 1]) - .095), .006)), INK, text(P[:, 0], P[:, 1], name, 0, -.004, .125)))
-    sx = 1.02; s.part('irn', lambda p: np.minimum(capsule(p, (sx + .16, 1.93, z), (sx + .16, 1.93, z + .42), .020), chain(p, [(sx + .16, 1.70, z), (sx + .16, 1.72, z + .18), (sx + .16, 1.92, z + .32)], [.014] * 3, .01)), '3a3440', fine=.024, gloss=.3, hard=False)
-    s.after_sign = (sx + .10, 1.42, z + .36); catsign(s, s.after_sign, pic, sign, .92, rdark)
-    for x in (-.2, .2): s.part('ch%d' % (x * 10), lambda p, x=x: capsule(p, (s.after_sign[0] + x * .8, s.after_sign[1] + .24, z + .36), (sx + .16, 1.93, z + .38), .008), '3a3440', fine=.018, hard=False)
+    # name board and hanging sign
+    bw, bh, th = (.46, .13, .15) if porch else (.90, .165, .185 if len(name) < 12 else .165)
+    s.board = ((-.52, 1.87, z + .27) if porch else (-.02, 1.89, z + .27) if kind == 'A' else (-.02, 1.985, z + .045), bw, bh, th, name, trim, rdark)
+    s.loft(rrect(bw, bh, .05, 4), bev(.022, .010), trim, (-.52, 1.87, z + .27) if porch else (-.02, 1.89, z + .27) if kind == 'A' else (-.02, 1.985, z + .045), None, 'nb', lambda P, N, c: mixc(mixc(c, hx(rdark), line2(np.maximum(np.abs(P[:, 0]) - bw + .035, np.abs(P[:, 1]) - bh + .030), .006)), INK, text(P[:, 0], P[:, 1], name, 0, -.004, th)))
+    if pic:
+        sx = 1.02; s.part('irn', lambda p: np.minimum(capsule(p, (sx + .16, 1.93, z), (sx + .16, 1.93, z + .42), .020), chain(p, [(sx + .16, 1.70, z), (sx + .16, 1.72, z + .18), (sx + .16, 1.92, z + .32)], [.014] * 3, .01)), '3a3440', fine=.024, gloss=.3, hard=False)
+        s.after_sign = (sx + .10, 1.42, z + .36); catsign(s, s.after_sign, pic, sign, .92, rdark)
+        for x in (-.2, .2): s.part('ch%d' % (x * 10), lambda p, x=x: capsule(p, (s.after_sign[0] + x * .8, s.after_sign[1] + .24, z + .36), (sx + .16, 1.93, z + .38), .008), '3a3440', fine=.018, hard=False)
     if extra: extra(s, z, h)
     WINDOWS[id] = WIN; s.look_windows = WIN; return s
+def pane(s, z, dx, home):
+    """The lit window in a front door, a part of its own so it shines at night."""
+    if home:
+        O = [(-.180, .805), (.180, .805)] + [(.180 * math.cos(a), 1.10 + .180 * math.sin(a)) for a in np.linspace(0, math.pi, 25)]
+        fn = lambda P, N, c: mixc(mixc(mixc(c, hx('fff6da'), .8 * ss(.03, .02, np.abs(P[:, 0] + .5 * (P[:, 1] - 1.05) + .05))), hx('6b3a24'), ss(.018, .013, np.abs(P[:, 0])) + ss(.018, .013, np.abs(P[:, 1] - 1.04))), INK, line2(np.where(P[:, 1] > 1.10, np.hypot(P[:, 0], P[:, 1] - 1.10) - .176, np.maximum(np.abs(P[:, 0]) - .176, .809 - P[:, 1])), .010))
+        s.loft(O, bev(.006, .003), 'ffe2a0', (dx, 0, z + .092), None, 'pane', fn, glow=1)
+    else: s.loft(circ(.128, 32), bev(.006, .003), 'ffe9a8', (dx, 1.07, z + .092), None, 'pane', lambda P, N, c: mixc(c, INK, ss(.008, .004, np.abs(P[:, 0])) + line2(np.hypot(P[:, 0], P[:, 1]) - .122, .008)), glow=1)
 def door2(P, c, dx, dh):
-    x, y = P[:, 0] - dx, P[:, 1]; c = mixc(c, INK, .8 * ss(.007, .003, np.abs(np.mod(x + .05, .10) - .05) * -1 + .05)); d = np.hypot(x, y - dh - .02) - .13; c = mixc(c, hx('ffe9a8'), ss(.004, -.004, d)); c = mixc(c, INK, line2(d, .010) + ss(.007, .003, np.abs(x)) * (d < 0)); f = np.maximum(np.abs(x) - .13, np.maximum(-(y - .17), np.where(y > .34, np.hypot(x, y - .34) - .13, -9))); c = mixc(c, hx('c98d52'), ss(.004, -.004, f)); c = mixc(c, INK, line2(f, .008)); return mixc(c, INK, pawm(x, y - .32, .075) * (f < 0))
+    x, y = P[:, 0] - dx, P[:, 1]; c = mixc(c, INK, .8 * ss(.007, .003, np.abs(np.mod(x + .05, .10) - .05) * -1 + .05)); d = np.hypot(x, y - dh - .02) - .13; c = mixc(c, hx('ffe9a8'), ss(.004, -.004, d)); c = mixc(c, INK, line2(d, .010) + ss(.007, .003, np.abs(x)) * (d < 0)); k = np.maximum(np.abs(x) - .235, np.abs(y - .235) - .055); c = mixc(c, hx('d9a43a'), ss(.004, -.004, k)); return mixc(c, INK, line2(k, .008))
+def door3(P, c, dx, dh):
+    """The front door at home: warm boards, two sunk panels, a round-topped window with four panes and a letter slot."""
+    x, y = P[:, 0] - dx, P[:, 1]
+    for y0, y1 in ((.24, .50), (.585, .72)):
+        for q in (-.125, .125): e = np.maximum(np.abs(x - q) - .092, np.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2); c = c * (1 - .20 * ss(.0, -.012, e) * ss(-.035, -.02, e))[:, None]; c = mixc(c, INK, line2(e, .007))
+    g = np.where(y > 1.10, np.hypot(x, y - 1.10) - .185, np.maximum(np.abs(x) - .185, .80 - y)); c = mixc(c, hx('ffe2a0'), ss(.004, -.004, g)); c = mixc(c, hx('fff6da'), .8 * ss(.03, .02, np.abs(x + .5 * (y - 1.05) + .05)) * (g < 0)); c = mixc(c, hx('6b3a24'), (ss(.018, .013, np.abs(x)) + ss(.018, .013, np.abs(y - 1.04))) * (g < 0)); c = mixc(c, INK, line2(g, .011))
+    e = np.maximum(np.abs(x) - .075, np.abs(y - .655) - .020); c = mixc(c, hx('e2b34e'), ss(.004, -.004, e)); return mixc(c, INK, line2(e, .006) + ss(.004, .001, np.abs(y - .655)) * (np.abs(x) < .055))
+def porch_(s, z, dx):
+    """Deck, step, two turned posts, a little shingled gable, rails, a hanging lantern, pots and a mat."""
+    w = 'c98d52'; T = 'fbf3e2'; X = (dx - .47, dx + .50)
+    solid(s, slab_(.60, .075), .22, w, (dx, .075, z + .20), 'deck', lambda P, N, c: mixc(wood(0)(P, N, c), INK, .75 * ss(.006, .003, np.abs(np.mod(P[:, 2] - z, .11) - .055)) * (N[:, 1] > .7)))
+    solid(s, slab_(.42, .038), .085, 'b9b2aa', (dx, .038, z + .49), 'stp')
+    for i, x in enumerate(X):
+        s.part('po%d' % i, lambda p, x=x: lathe(p, (x, .15, z + .36), [(0, 0), (.055, 0), (.055, .16), (.034, .20), (.046, .30), (.034, .62), (.030, 1.10), (.052, 1.18), (.052, 1.40), (0, 1.40)], .004), T, fine=.026, hard=False)
+        s.part('ra%d' % i, lambda p, x=x: capsule(p, (x, .62, z + .02), (x, .62, z + .36), .024), T, fine=.026, hard=False)
+        for k in range(2): s.part('ba%d%d' % (i, k), lambda p, x=x, k=k: capsule(p, (x, .15, z + .12 + k * .11), (x, .62, z + .12 + k * .11), .014), T, fine=.022, hard=False)
+    solid(s, slab_(.55, .035, .008), .038, T, (dx + .015, 1.555, z + .36), 'bm', r=.008)
+    slabs(s, (dx + .015, 0, z + .235), .66, (1.57, 1.66), (1.98, 2.08), .245, 'c8604a', lambda P, N, c: np.where((N[:, 2] > .7)[:, None], hx(T) * R1((len(P), 1)), scallop(P, P[:, 2], np.hypot(np.abs(P[:, 0]) - .66, P[:, 1] - 1.6), c, '7f2f2c', .12, .16)))
+    solid(s, [(.56, 1.58), (0, 1.97), (-.56, 1.58)], .17, 'f3d9a6', (dx + .015, 0, z + .20), 'pg', r=.004)
+    H = np.array([(.0052 * 16 * math.sin(a) ** 3, .0052 * (13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a))) for a in np.linspace(0, -2 * math.pi, 800)]); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(H, axis=0), axis=1))]; u = (np.arange(36) + .5) / 36 * L[-1]; H = np.stack([np.interp(u, L, H[:, 0]), np.interp(u, L, H[:, 1])], 1)
+    s.loft(H, bev(.012, .004), 'e8607a', (dx + .015, 1.77, z + .376), None, 'heart', None, .3)
+    lx = dx + .015; ir = '3a3440'; s.part('lc', lambda p: capsule(p, (lx, 1.54, z + .37), (lx, 1.44, z + .37), .009), ir, fine=.018, hard=False)
+    s.part('lt', lambda p: lathe(p, (lx, 1.20, z + .37), [(0, .20), (.082, .19), (.030, .245), (0, .25)], .004), ir, fine=.016, hard=False); s.part('lg', lambda p: lathe(p, (lx, 1.20, z + .37), [(0, .02), (.050, .02), (.066, .19), (0, .19)], .003), 'ffd98a', fine=.016, glow=1, hard=False); s.part('lb', lambda p: cyl(p, (lx, 1.21, z + .37), .062, .012, .005), ir, fine=.016, hard=False)
+    for a in range(4): t = a * 1.571 + .785; s.part('lr%d' % a, lambda p, t=t: capsule(p, (lx + .052 * math.sin(t), 1.22, z + .37 + .052 * math.cos(t)), (lx + .068 * math.sin(t), 1.39, z + .37 + .068 * math.cos(t)), .007), ir, fine=.014, hard=False)
+    s.loft(rrect(.24, .10, .02, 3), bev(.010, .005), 'a8553f', (dx, .160, z + .24), FLAT, 'mat', lambda P, N, c: mixc(c, hx('f3e0b8'), line2(np.maximum(np.abs(P[:, 0]) - .205, np.abs(P[:, 1]) - .065), .008) + heart2(P[:, 0], P[:, 1], .035)))
+    r = np.random.default_rng(3)
+    for i, (x, zz) in enumerate(((dx - .62, z + .36), (dx + .69, z + .30))):
+        s.part('pt%d' % i, lambda p, x=x, zz=zz: lathe(p, (x, 0, zz), [(0, 0), (.075, 0), (.105, .17), (.122, .17), (.122, .215), (0, .215)], .004), 'c8704a', fine=.022, hard=False)
+        s.part('sh%d' % i, lambda p, x=x, zz=zz: ellipsoid(p, (x, .37, zz), (.155, .175, .150)) - .016 * np.sin(p[..., 0] * 42) * np.sin(p[..., 1] * 40) * np.sin(p[..., 2] * 44 + 1), '5c9a54', fine=.022, hard=False, fn=lambda P, N, c: mixc(c, hx('8cc06a'), .8 * (np.sin(P[:, 0] * 60) * np.sin(P[:, 1] * 66) > .25)))
+        for k in range(8):
+            a, e = r.uniform(-1.2, 1.2), r.uniform(-.2, 1.2); q = np.array([x + math.sin(a) * math.cos(e) * .160, .37 + math.sin(e) * .178, zz + math.cos(a) * math.cos(e) * .158])
+            for j in range(5): t = j * 1.2566 + k; s.sheet(leaf(q, (math.cos(t), math.sin(t), .35), (0, .2, 1), .038, .018, -.2, .2, 5, 4, .7), .006, ['fff3dc', 'f79ab0'][k % 2], 'pf', ink=.4)
 @prop
 def h_home():
     def ex(s, z, h):
         s.sheet(tube(curve([(-1.28, .1, z + .03), (-1.22, .8, z + .06), (-1.30, 1.4, z + .05), (-1.05, 1.9, z + .06), (-1.1, 2.1, z + .1)], 18), .016, 6), .005, '6b7f4a', 'iv', wrap=True)
         for i in range(26): t = i / 25; q = np.array([-1.27 + .10 * math.sin(i * 1.3) + .12 * t, .25 + 1.80 * t, z + .05]); a = i * 2.4; s.sheet(leaf(q, (math.cos(a), math.sin(a) - .2, .5), (0, 0, 1), .13, .055, .2, .2, 5, 5, .75), .010, ['5c9a54', '78b06a', '4a8048'][i % 3], 'l', ink=.5)
-    return cottage('h_home', 'fbe8c8', timber, 'c8604a', '7f2f2c', 'HOME', pic_home, 'A', door='3f7a72', extra=ex)
+    return cottage('h_home', 'fbe8c8', timber, 'c8604a', '7f2f2c', 'HOME', None, 'A', door='b8703c', extra=ex, porch=True)
 @prop
-def h_furn(): return cottage('h_furn', 'c98f56', siding('9c6236'), '4f7f78', '234a4a', "BRUNO'S", pic_bed, 'B', ('3f7a72', 'f6ead0'), '6b3a24')
+def h_furn(): return cottage('h_furn', 'c98f56', siding('9c6236'), '4f7f78', '234a4a', 'FURNITURE', pic_bed, 'B', ('3f7a72', 'f6ead0'), '6b3a24')
 @prop
-def h_bout(): return cottage('h_bout', 'f7c4cd', stucco('fbd9dd'), '9a6fc0', '4f2f70', "CLOVER'S", pic_bow, 'A', ('e8708a', 'fff3ee'), 'd9586c', trim='fffaf2')
+def h_bout(): return cottage('h_bout', 'f7c4cd', stucco('fbd9dd'), '9a6fc0', '4f2f70', 'CLOTHING', pic_bow, 'A', ('e8708a', 'fff3ee'), 'd9586c', trim='fffaf2')
 @prop
-def h_snack(): return cottage('h_snack', 'f6e6b4', siding('e0c478'), 'e8705a', '8a2f30', "PEPPER'S", pic_fish, 'B', ('57a395', 'fffaf0'), '2f6b62', trim='fffaf0')
+def h_snack(): return cottage('h_snack', 'f6e6b4', siding('e0c478'), 'e8705a', '8a2f30', 'SNACKS & TOYS', pic_fish, 'B', ('57a395', 'fffaf0'), '2f6b62', trim='fffaf0')
 @prop
 def h_zoom():
     def ex(s, z, h):
@@ -390,3 +525,14 @@ def show_wains():
     s = Prop('show_wains', .034, 512, .7, .06); s.part('b', lambda p: box(p, (0, .55, .015), (.652, .55, .015), .004), 'fbf6ea', flow=(0, 1, 0)); s.part('sk', lambda p: box(p, (0, .09, .035), (.652, .09, .035), .010), 'fbf6ea', flow=(1, 0, 0)); s.part('rl', lambda p: box(p, (0, 1.09, .040), (.652, .035, .040), .012), 'fbf6ea', flow=(1, 0, 0))
     for x in (-.325, .325): s.part('pn%d' % (x * 9), lambda p, x=x: np.maximum(box(p, (x, .61, .03), (.27, .36, .012), .006), -box(p, (x, .61, .05), (.215, .305, .03), .006)), 'fbf6ea', flow=(0, 1, 0), fine=.024)
     return s
+@prop
+def porch_home():
+    """Front door and porch of Home, on their own sheet of paint. Same origin as h_home."""
+    s = Street('porch_home', .030, 1024, 1.05, .055, 1.3); door_(s, .85, .72, 'b8703c', 'fbf3e2', door3); s.tex = {'mat': 5., 'heart': 1.5}; pane(s, .85, .72, True); porch_(s, .85, .72); return s
+def board(k):
+    """The name board of a house once more, on its own sheet of paint: crisp letters. It sits just in front of the one on the house, same origin."""
+    (x, y, z), bw, bh, th, name, trim, dark = P_['h_' + k]().board; bw += .014; bh += .014
+    s = Street('board_' + k, .03, 1024, 1, .06); s.loft(rrect(bw, bh, .055, 5), bev(.030, .012), trim, (x, y, z + .012), None, 'nb', lambda P, N, c: mixc(mixc(mixc(c, hx('e9d3ad'), .55 * ss(-.02, -bh, P[:, 1])), hx(dark), line2(np.maximum(np.abs(P[:, 0]) - bw + .040, np.abs(P[:, 1]) - bh + .034), .0065)), INK, text(P[:, 0], P[:, 1], name, 0, -.004, th)))
+    for sx in (1, -1): s.part('nail%d' % sx, lambda p, sx=sx: ellipsoid(p, (x + sx * (bw - .068), y, z + .044), (.013, .013, .008)), 'd9a43a', gloss=.6, fine=.008, hard=False)
+    return s
+for _k in ('home', 'furn', 'bout', 'snack', 'zoom', 'tower', 'crash', 'duel'): P_['board_' + _k] = (lambda k: lambda: board(k))(_k)

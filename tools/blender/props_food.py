@@ -101,6 +101,15 @@ def fluid(id, col, hi):
 def fluid_water(): return fluid('fluid_water', '7fd0ee', 'd8f4fb')
 @prop
 def fluid_milk(): return fluid('fluid_milk', 'fffaf0', 'f0dfc8')
+@prop
+def fluid_cocoa(): return fluid('fluid_cocoa', '8a4f34', 'c98a5e')
+@prop
+def bit_ramen():
+    def f(p):
+        d = 9.
+        for i, (R, y, a, b) in enumerate(((.034, .0, .25, .0), (.026, .010, -.4, .3), (.019, .018, .2, -.4))): q = p @ (ry(i) @ rx(a) @ rz(b)).astype(F); d = np.minimum(d, tor(q, (.006 * (i - 1), y, .004 * i), R, .0085))
+        return d
+    return bit('bit_ramen', 'f8dc92', f, lambda P, N, c: mixc(c, hx('dba84e'), .55 * (np.sin(P[:, 0] * 130 + P[:, 2] * 90) > .72)), res=.005, gloss=.3)
 # ------------------------------------------------------------------ food as it is sold and carried
 @prop
 def food_kibble():
@@ -153,6 +162,45 @@ def food_milk():
     s = Prop('food_milk', .0115, 1024, .9, .02, .9); s.feature = 9
     s.part('bottle', lambda p: lathe(p, (0, 0, 0), [(0, 0), (.070, 0), (.078, .015), (.078, .115), (.060, .155), (.036, .180), (.034, .215), (.040, .222), (.040, .232), (0, .232)], .004), 'fffdf6', gloss=.6, hard=False, flow=ringflow, fn=lambda P, N, c: (lambda a: mixc(mixc(mixc(c, hx('cfe6f2'), 1. * (P[:, 1] > .168) * (P[:, 1] < .215)), hx('58b4e0'), 1. * (np.abs(P[:, 1] - .070) < .042)), hx('ffffff'), paw2(a * .078, P[:, 1] - .070, .026)))(np.mod(AN(P) + .785, 1.571) - .785))
     s.part('cap', lambda p: cyl(p, (0, .232, 0), .046, .014, .008), 'e2526a', gloss=.4, hard=False); return s
+@prop
+def milk_open():                                          # the same bottle with its cap off, for pouring
+    s = food_milk(); s.id = 'milk_open'; s.parts = [q for q in s.parts if q['name'] != 'cap']
+    s.cut(lambda p: cyl(p, (0, .228, 0), .029, .034, .004)); s.part('milk', lambda p: cyl(p, (0, .200, 0), .031, .004, .002), 'fffaf0', gloss=.6, hard=False); return s
+@prop
+def food_cocoa():
+    s = Prop('food_cocoa', .0075, 1024, .9, .02, .9); s.feature = 9
+    def art(P, N, c):
+        a = AN(P); y = P[:, 1]; r = np.hypot(P[:, 0], P[:, 2]); out = 1. * (r > .078)
+        c = mixc(c, hx('fff3e2'), out * ss(.034, .031, y - .006 * np.sin(a * 8)) ); c = mixc(c, hx('fff3e2'), out * (np.abs(a) < 1.2) * (lambda u, w: ss(.06, -.06, (u * u + w * w - 1) ** 3 - u * u * w ** 3))(a * .092 / .030, (y - .092) / .030))
+        for i in range(8): c = mixc(c, hx('ffd9a0'), out * dot(np.hypot((np.mod(a + .39 - i * .785 + 3.1416, 6.2832) - 3.1416) * .092, y - .148), .0062))
+        return mixc(c, hx('fff3e2'), 1. * (r <= .078) * (y > .05))
+    s.part('mug', lambda p: lathe(p, (0, 0, 0), [(0, 0), (.070, 0), (.084, .012), (.092, .060), (.095, .160), (.0935, .170), (.0865, .174), (.0795, .170), (.078, .160), (.077, .060), (.066, .022), (0, .020)], .0035), 'd8493e', gloss=.6, hard=False, flow=ringflow, fn=art)
+    s.part('ear', lambda p: chain(p, [(.086, .134, 0), (.128, .142, 0), (.150, .104, 0), (.134, .062, 0), (.088, .048, 0)], [.0135] * 5, .012), 'd8493e', gloss=.6, hard=False)
+    s.part('cocoa', lambda p: cyl(p, (0, .080, 0), .082, .066, .003), '8a4f34', gloss=.7, hard=False, flow=ringflow, fn=lambda P, N, c: mixc(c, hx('c98a5e'), .85 * (P[:, 1] > .14) * ss(.12, .05, np.abs(np.mod(np.hypot(P[:, 0] - .012, P[:, 2]) / .026, 1) - .5))))
+    for i, (x, z, a, col) in enumerate(((-.030, .026, .3, 'fffaf0'), (.034, .018, -.5, 'ffc9d6'), (.002, -.034, .9, 'fffaf0'), (-.004, .054, 1.3, 'ffc9d6'))): s.part('m%d' % i, lambda p, x=x, z=z, a=a: box(p, (x, .153 + .004 * (i % 2), z), (.0165, .0135, .0165), .010, ry(a) @ rx(.22 * (-1) ** i)), col, fine=.0075, hard=False)
+    s.sheet(tube(curve([(.030, .150, -.040), (.040, .200, -.050), (.050, .262, -.060)], 15), .0095, 8), .003, 'fff3e2', 'cane', wrap=True, gloss=.4, fn=lambda P, N, c, st: mixc(c, hx('d8493e'), 1. * (np.mod(st[:, 1] * 6 + st[:, 0], 1) < .5)), ink=.6)
+    return s
+@prop
+def food_ramen():
+    s = Prop('food_ramen', .0085, 1024, .9, .02, .9); s.feature = 9
+    def art(P, N, c):
+        a, y = AN(P), P[:, 1]; r = np.hypot(P[:, 0], P[:, 2]); out = 1. * ((P[:, 0] * N[:, 0] + P[:, 2] * N[:, 2]) > 0)
+        c = mixc(c, hx('fff3e2'), out * (np.abs(y - .098) < .017)); q = np.mod(a * 9 / 6.2832, 1) - .5; u, w = q * .115, y - .098
+        for k in (.0125, .0065): c = mixc(c, hx('2f4f8f'), out * ss(.0024, .0010, np.abs(np.maximum(np.abs(u), np.abs(w)) - k)) * (np.abs(w) < .015))
+        return mixc(c, hx('fff3e2'), (1 - out) * (y > .03))
+    s.part('bowl', lambda p: lathe(p, (0, 0, 0), [(0, 0), (.066, 0), (.070, .020), (.120, .054), (.158, .108), (.167, .132), (.166, .140), (.159, .143), (.152, .139), (.144, .110), (.108, .060), (0, .040)], .003), 'c9372f', gloss=.6, hard=False, flow=ringflow, fn=art)
+    s.part('broth', lambda p: lathe(p, (0, 0, 0), [(0, .05), (.108, .062), (.146, .110), (.147, .114), (0, .114)], .001), 'e8a24a', gloss=.8, hard=False, flow=ringflow, fn=lambda P, N, c: mixc(c, hx('ffd98a'), .9 * dot(np.hypot(np.mod(P[:, 0] + .4 * P[:, 2], .046) - .023, np.mod(P[:, 2], .040) - .020), .0085)))
+    rnd = np.random.default_rng(8)
+    for i in range(9):
+        R = .030 + .009 * i; a0 = rnd.uniform(0, 6.28); L = [(math.cos(a0 + t * 3.6) * (R + .006 * math.sin(t * 9 + i)) - .010, .116 + .012 * math.sin(t * 5 + i) + .020 * (1 - R / .115), math.sin(a0 + t * 3.6) * (R + .006 * math.cos(t * 8 + i)) + .012) for t in np.linspace(0, 1, 8)]
+        s.sheet(tube(curve(L, 25), .0070, 7), .003, 'f8dc92', 'noodle', wrap=True, gloss=.3, ink=.6, fn=lambda P, N, c, st: mixc(c, hx('dba84e'), .5 * (np.abs(st[:, 0] - .5) < .12)))
+    for x, z, a in ((-.072, .050, .5), (-.030, .092, -.2)):      # a soft egg, halved
+        R = ry(a) @ rx(-.35); s.part('egg%d' % (x * 1000), lambda p, x=x, z=z, R=R: smax(ellipsoid((p - v(x, .134, z)) @ R.astype(F), (0, 0, 0), (.034, .026, .027)), ((p - v(x, .134, z)) @ R.astype(F))[..., 1] - .006, .004), 'fffaf0', fine=.0075, gloss=.4, hard=False, fn=lambda P, N, c, x=x, z=z, R=R: (lambda q: mixc(mixc(c, hx('e8c9a0'), 1. * (q[:, 1] < 0)), hx('ff9d2e'), ss(1.08, .94, np.hypot(q[:, 0] / .0165, q[:, 2] / .0155)) * (q[:, 1] > 0)))((P - [x, .134, z]) @ R))
+    s.loft([(.031 * math.cos(t) * (1 + .10 * math.cos(9 * t)), .031 * math.sin(t) * (1 + .10 * math.cos(9 * t))) for t in np.linspace(0, 6.2832, 54, endpoint=False)], bev(.005, .002), 'fffaf0', (.052, .142, .066), rx(-1.15) @ ry(.25), 'swirl', ink=.7, fn=lambda P, N, c: (lambda r, a: mixc(c, hx('f07a9c'), ss(.0036, .0020, np.abs(r - .0045 - .0165 * np.mod(a / 6.2832, 1))) * (r < .0225)))(np.hypot(P[:, 0], P[:, 1]), np.arctan2(P[:, 1], P[:, 0])))
+    for i, x in enumerate((.060, .092)): s.part('nori%d' % i, lambda p, x=x, i=i: box(p, (x, .165 - .010 * i, -.082 + .020 * i), (.028, .046, .0045), .003, ry(-.45) @ rx(-.22)), '2c4a3a', fine=.0075, hard=False, fn=lambda P, N, c: mixc(c, hx('47705a'), .5 * (np.sin(P[:, 0] * 300) * np.sin(P[:, 1] * 260) > .45)))
+    for i in range(7): a = i * 2.4; s.loft(circ(.0085, 14), [(-.0035, -.0025), (0, 0), (-.0035, .0025)], '8fce5a', (.018 + .040 * math.cos(a) * (i % 3) / 2, .146, .010 + .036 * math.sin(a) * (i % 3) / 2 - .010), rx(-1.3 + .3 * math.sin(i)), 'leek', ink=.6, fn=lambda P, N, c: mixc(c, hx('eafbc8'), dot(np.hypot(P[:, 0], P[:, 1]), .0042, .001)))
+    for x in (0, .016): s.sheet(tube([(-.19 + x, .150, -.045 - x), (.02 + x, .172, -.090 - x), (.21 + x, .192, -.128 - x)], [.0062, .0055, .0045], 8), .003, '8a4a2c', 'stick', wrap=True, ink=.7, fn=lambda P, N, c, st: mixc(c, hx('ffd15c'), 1. * (np.abs(st[:, 1] - .90) < .025)))
+    return s
 @prop
 def treat_fish():
     s = Prop('treat_fish', .009, 1024, .8, .015, .8)

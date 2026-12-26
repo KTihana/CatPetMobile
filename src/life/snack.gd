@@ -26,8 +26,9 @@ func begin() -> void:
 		me.look_to(to)
 		me._pivot_then(eat), true)
 func eat() -> void:
-	me.a.play("chew", 0.3)
+	me.a.play("chew", 0.5)
 	me.a.mood = "purr_bliss"
+	if not await wait(0.35): return
 	for i in 5:
 		if not await wait(0.38): return
 		Sfx.play("crunch", randf_range(0.95, 1.15), -4)
@@ -36,7 +37,8 @@ func eat() -> void:
 		h.fx.burst(fish.position + Vector3(0, 0.1, 0.1), ["ball:gold"], 4, 0.8, 6, 0.04, 0.4)
 	fish.visible = false
 	State.treat(me.c)
-	me.a.play("lick", 0.3)
+	State.note("treat")
+	me.a.play("lick", 0.5)
 	if was: Main.me.toast("All forgiven!", "ic_love")
 	if not await wait(1.3): return
 	h.finish("ic_love", h.cheer(me, was))

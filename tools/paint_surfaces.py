@@ -7,16 +7,18 @@ from scipy.spatial import cKDTree
 T = 1024
 class Tile:
     def __init__(s, size, base):
-        s.size = size; g = (np.arange(T) + .5) / T * size; s.x, s.y = np.meshgrid(g, g); s.col = np.tile(hx(base), (T, T, 1)); s.px = size / T
+        s.size = size; g = ((np.arange(T) + .5) / T * size).astype(np.float32); s.x, s.y = np.meshgrid(g, g); s.col = np.tile(hx(base).astype(np.float32), (T, T, 1)); s.px = size / T
     def put(s, m, c): c = hx(c) if isinstance(c, str) else c; s.col += (c - s.col) * np.clip(m, 0, 1)[..., None]
     def dabs(s, step, ang, long=2.6, op=.5, hue=4, val=.05, seed=1, layers=2):
         """Wrapping gouache strokes."""
-        rng = np.random.default_rng(seed); X = np.stack([s.x.ravel(), s.y.ravel()], 1); C = s.col.reshape(-1, 3); src = C.copy()
+        rng = np.random.default_rng(seed); src = s.col.reshape(-1, 3).astype(np.float32); out = src.copy()
         for l in range(layers):
-            r = step * (1 - .3 * l); n = int((s.size / r) ** 2 * 1.6); c = rng.random((n, 2)) * s.size; a = ang + rng.normal(0, .12, n); ij = (c / s.px).astype(int) % T; dc = jitter(src[ij[:, 1] * T + ij[:, 0]], hue, val, rng); _, j = cKDTree(c, boxsize=s.size).query(X, k=6, workers=2); j = np.sort(j, 1)
-            for q in range(6):
-                e = j[:, q]; d = X - c[e]; d -= np.round(d / s.size) * s.size; ca, sa = np.cos(a[e]), np.sin(a[e]); u = (d[:, 0] * ca + d[:, 1] * sa) / (r * long * .5); w = (-d[:, 0] * sa + d[:, 1] * ca) / (r * .5) / (1 - .4 * np.clip(u, -1, 1)); same = np.abs(src[e * 0 + ij[e, 1] * T + ij[e, 0]] - src).sum(1) < .10; m = ss(1, .7, np.sqrt(u * u + w * w)) * op * same; C = C + (dc[e] - C) * m[:, None]
-        s.col = C.reshape(T, T, 3)
+            r = step * (1 - .3 * l); n = int((s.size / r) ** 2 * 1.6); c = rng.random((n, 2)) * s.size; a = (ang + rng.normal(0, .12, n)).astype(np.float32); ij = (c / s.px).astype(int) % T; own = src[ij[:, 1] * T + ij[:, 0]]; dc = jitter(own, hue, val, rng).astype(np.float32); K = cKDTree(c, boxsize=s.size); c = c.astype(np.float32)
+            for y0 in range(0, T, 64):                                # in strips, to stay small in memory
+                k = slice(y0 * T, min(y0 + 64, T) * T); X = np.stack([s.x.ravel()[k], s.y.ravel()[k]], 1); _, j = K.query(X, k=6); j = np.sort(j, 1); C, S0 = out[k], src[k]
+                for q in range(6): e = j[:, q]; d = X - c[e]; d -= np.round(d / s.size) * s.size; ca, sa = np.cos(a[e]), np.sin(a[e]); u = (d[:, 0] * ca + d[:, 1] * sa) / (r * long * .5); w = (-d[:, 0] * sa + d[:, 1] * ca) / (r * .5) / (1 - .4 * np.clip(u, -1, 1)); same = np.abs(own[e] - S0).sum(1) < .10; m = ss(1, .7, np.sqrt(u * u + w * w)) * op * same; C = C + (dc[e] - C) * m[:, None]
+                out[k] = C
+        s.col = out.reshape(T, T, 3)
     def ink(s, d, w, op=.9): s.put(ss(w + s.px, w, d + .0) * op, INK)
     def save(s, id): Image.fromarray((np.clip(s.col, 0, 1) * 255 + .5).astype(np.uint8)).save(f'assets/models/tile_{id}.png'); p = 'assets/models/tiles.json'; import os; L = json.load(open(p)) if os.path.exists(p) else {}; L[id] = s.size; json.dump(L, open(p, 'w')); print('tile', id)
 def per(x, size, k, ph=0): return np.sin(x / size * 2 * np.pi * k + ph)
@@ -131,8 +133,156 @@ def concrete(s):
     for k in range(9): cx, cy, a, L = r.random() * 2, r.random() * 2, r.uniform(-.5, .5), r.uniform(.15, .45); x, y = (s.x - cx + 1) % 2 - 1, (s.y - cy + 1) % 2 - 1; p, q = x * np.cos(a) + y * np.sin(a), -x * np.sin(a) + y * np.cos(a); s.put(ss(.004, .001, np.abs(q + .02 * np.sin(p * 6))) * (np.abs(p) < L) * .6, 'e2e2dc')
     cr = np.abs((s.y - 1.42) + .05 * per(s.x, 2, 3) + .025 * per(s.x, 2, 8, 1) + .010 * per(s.x, 2, 21, 2)) + 9 * ((s.x < .3) | (s.x > 1.15)); s.ink(cr, .0026, .9)
     x, y = s.x - .5, -(s.y - .5); d = np.abs(star(x, y, .20, 5, .46)); s.put(ss(.012, .007, d) * (rnd(np.floor(s.x * 90), np.floor(s.y * 90)) > .25), 'f2b93c')
+# ------------------------------------------------------------------ v3 papers. Motifs are drawn with the icons' ink (tools/ink_icon.py) and stamped round the tile without a seam
+sys.path.insert(0, 'tools')
+def motif(f, w=1.0, h=1.0, S=700, line=1.0, outer=.8):
+    from ink_icon import Pic
+    p = Pic(w, h, S=S, outer=outer, line=line); f(p); return p.art()
+def stamp(s, im, w, at, op=1.0, flip=False):
+    """im: RGBA drawing, w: its width in metres, at: (x, y) middles in metres from the top left."""
+    k = int(round(w / s.px)); h = int(round(k * im.shape[0] / im.shape[1])); q = im.copy(); q[..., :3] *= q[..., 3:]; L = np.stack([np.asarray(Image.fromarray(q[..., i].astype(np.float32)).resize((k, h), Image.LANCZOS)) for i in range(4)], -1)
+    for n, (x, y) in enumerate(at):
+        M = L[:, ::-1] if flip and n % 2 else L; iy = (np.arange(h) + int(round(y / s.px - h / 2))) % T; ix = (np.arange(k) + int(round(x / s.px - k / 2))) % T; g = np.ix_(iy, ix); a = np.clip(M[..., 3:], 0, 1) * op; s.col[g] = s.col[g] * (1 - a) + np.clip(M[..., :3], 0, 1) * op
+def turned(im, a):
+    q = im.astype(np.float32); q[..., :3] *= q[..., 3:]; q = np.stack([np.asarray(Image.fromarray(q[..., i]).rotate(a, resample=2, expand=True)) for i in range(4)], -1).copy(); q[..., :3] /= np.maximum(q[..., 3:], 1e-3); return q
+def grid(s, nx, ny, brick=.5, ox=0, oy=0): return [(((i + .5 + brick * (j % 2)) / nx * s.size + ox) % s.size, ((j + .5) / ny * s.size + oy) % s.size) for j in range(ny) for i in range(nx)]
+def cloudy(s, seed, k=2):
+    """Soft seamless noise, -1..1."""
+    r = np.random.default_rng(seed); o = 0
+    for i in range(7): a, b = r.integers(-k, k + 1, 2); a = a or 1; o = o + np.sin((s.x * a + s.y * b) / s.size * 2 * np.pi + r.random() * 6.3 + 1.1 * np.sin((s.x * b - s.y * a) / s.size * 2 * np.pi + i))
+    return o / 4.2
+def w_chrome():
+    s = Tile(2.0, 'c9d2ea'); n = 8; u, v, i, j = cell(s, n, n); h = 1 / n; e = h - np.maximum(np.abs(u), np.abs(v)); t = (v / h + .35 * np.sin(u / h * 1.6 + 1)) * .5 + .5
+    st = [(0, 'aab6e0'), (.38, 'dfe6fa'), (.50, 'f8f8ff'), (.56, 'b3bfe6'), (.80, 'd3dbf4'), (1, 'f3f4ff')]; s.col = np.stack([np.interp(t, [a for a, _ in st], [hx(b)[k] for _, b in st]) for k in range(3)], -1); s.put((cloudy(s, 3) > .25) * .22, 'f6b6e4'); s.put((cloudy(s, 8) > .45) * .22, '9ce3f2')
+    s.dabs(.07, .2, 2.6, .5, 4, .025, 3); r = ss(.030, .024, e); s.put(r * (np.where(np.abs(u) > np.abs(v), u, -v) > 0), '7f8cc4'); s.put(r * (np.where(np.abs(u) > np.abs(v), u, -v) <= 0), 'fbfcff'); s.ink(e, .0034, .85); s.ink(np.abs(e - .028), .0014, .6)
+    u, v, i, j = cell(s, n, n, 0, h, h); d = np.hypot(u, v) - .024; edge(s, d, 'eef1ff', .0030, .9); s.put(ss(.007, .004, np.hypot(u + .007, v - .008)), 'ffffff'); u, v, i, j = cell(s, 4, 4, .5); d = star(u + .125, v + .0, .070, 4, .22); edge(s, d, 'ffffff', .0032, .9); s.put((d < -.003) * (u + .125 > v * .6) * .5, 'b8a6f5'); s.save('wall_chrome')
+def w_irid():
+    s = Tile(2.0, 'dcd3ff'); c = cloudy(s, 5, 1); d = cloudy(s, 9, 1); s.put(ss(-.6, .8, c), 'a9e2f7'); s.put(ss(0, 1, d), 'ffc4e6'); s.put(ss(.45, 1, -c * .6 - d * .6) * .8, 'fff2bd'); s.dabs(.13, .25, 3.2, .75, 7, .022, 3)
+    def m(p): from make_ui_icons import cloudq; p.add(cloudq(p, 0, 0, .95), 'fdfaff', puff=200, grad='c5c0fa', ang=0)
+    def m2(p): from ink_icon import star as st; p.add(p.m(st(0, 0, .9, .24, 4)), 'ffffff', puff=0, rim=0)
+    C = motif(m, 1.1, .75, outer=.55); stamp(s, C, .40, [(.42, .36), (1.45, .86), (.55, 1.40)], .9); stamp(s, C, .25, [(1.12, .30), (.95, .98), (1.62, 1.62), (1.80, .42), (.05, .92), (1.10, 1.80)], .85, True); S_ = motif(m2, outer=.7); stamp(s, S_, .085, [(.80, .62), (1.62, .20), (.20, 1.16), (1.22, 1.36), (.12, .10), (1.88, 1.14)]); stamp(s, S_, .05, [(.90, .70), (.32, 1.72), (1.40, .55), (1.86, 1.84), (.78, 1.62), (1.70, 1.24)]); s.col = np.roll(s.col, -100, 1); s.save('wall_irid')
+def wnoise(seed, sig):
+    """Irregular seamless noise with an even spread."""
+    from scipy.ndimage import gaussian_filter
+    n = gaussian_filter(np.random.default_rng(seed).normal(0, 1, (T, T)).astype(np.float32), sig, mode='wrap'); return n / n.std()
+def medallion(c1, c2, gold, crest):
+    """One damask flower: a fan of leaves above, a smaller one below, a scroll on each side."""
+    def f(p):
+        from ink_icon import spl, ell, tr, heart as ht
+        k = dict(puff=34, cast=0, rim=.5, tone=.75); L = lambda x, y, n, w, a, c: (p.add(p.m(tr(spl([(0, 0), (.22, w * .55), (.60, w), (.88, w * .55), (1, 0), (.88, -w * .55), (.60, -w), (.22, -w * .55)]), x, y, n, a)), c, ang=a, **k), p.pen(tr([(.22, 0), (.84, 0)], x, y, n, a), 5, gold))
+        for sx in (-1, 1):
+            t = np.linspace(0, 1, 40); an = np.radians(250 + 470 * t); r = .235 * (1 - t) + .055; S = np.stack([sx * (.53 + r * np.cos(an)), -.10 + r * np.sin(an)], 1); p.add(p.tube(np.r_[[(sx * .06, -.40), (sx * .22, -.42)], S], [.030, .055, .050, .045, .040, .050]), c1, **k); p.add(p.m(ell(sx * .55, -.10, .062)), gold, puff=50, cast=0)
+        for a, n, w in ((76, .46, .21), (52, .62, .20), (27, .76, .18)): [L(0, .02, n, w, 90 + q * a, c2 if a == 52 else c1) for q in (-1, 1)]
+        L(0, .02, .92, .16, 90, c2)
+        for a, n, w in ((48, .42, .20), (22, .56, .18)): [L(0, -.22, n, w, -90 + q * a, c1) for q in (-1, 1)]
+        L(0, -.22, .72, .15, -90, c2)
+        if crest == 'heart': p.add(p.m(ell(0, -.08, .19, .21)), c1, puff=70, cast=0); p.add(p.m(ht(0, -.09, .125)), gold, puff=50, cast=0, ink=.7)
+        else: p.add(p.m([(q * np.cos(2 * np.pi * (i + o) / 10), -.08 + q * np.sin(2 * np.pi * (i + o) / 10)) for i in range(10) for o, q in ((-.3, .17), (-.18, .225), (.18, .225), (.3, .17))]), gold, puff=40, cast=0); p.add(p.m(ell(0, -.08, .085)), c1, puff=40, cast=0, ink=.8)
+    return f
+def ogee(s, c, w=.0042):
+    """The curved lattice that holds the medallions, two lines wide."""
+    u, v, i, j = cell(s, 4, 4, .5); d = np.abs(np.abs(u) - .125 * (1 + np.cos(v * 2 * np.pi))) / np.sqrt(1 + (.785 * np.sin(v * 2 * np.pi)) ** 2); q = np.abs(d - .0085); s.put(ss(w + .002, w, q), c); s.ink(np.abs(q - w), .0009, .65)
+def w_baroque():
+    s = Tile(2.0, '2c1a30'); s.put(ss(-.3, .9, cloudy(s, 4)) * .5, '3a2140'); s.dabs(.085, 1.35, 2.4, .5, 4, .04, 3); ogee(s, 'a87c42'); stamp(s, motif(medallion('6b2845', '8a3954', 'c0924e', 'heart'), .85, 1.0, outer=.4, line=.7), .355, grid(s, 4, 4), .86); s.save('wall_baroque')
+def w_dstripe():
+    s = Tile(2.0, '3b3250'); u, v, i, j = cell(s, 8, 1); wob = .002 * per(s.y, s.size, 5, i) + .001 * per(s.y, s.size, 17, i * 2); a = i % 2 == 0; s.put(a, '272138'); s.put(ss(.2, .9, cloudy(s, 6)) * .35, '4c3c62'); s.dabs(.075, 1.57, 3.2, .55, 4, .045, 4); e = .125 - np.abs(u + wob); s.ink(e, .0030, .9); q = np.abs(e - .020); s.put(ss(.0055, .0035, q) * a, 'a87f4a'); s.ink(np.where(a, np.abs(q - .005), 9), .0010, .5)
+    def bat(p): from ink_icon import ell; [p.add(p.m([(sx * .06, .12), (sx * .44, .42), (sx * .96, .30), (sx * .80, -.10), (sx * .58, .02), (sx * .40, -.24), (sx * .22, -.06), (sx * .04, -.28)], rd=15), 'c9a2e6', puff=30, cast=0, rim=0) for sx in (-1, 1)]; p.add(p.m(ell(0, .02, .15, .24)) | p.m([(.13, .1), (.12, .42), (.0, .2)]) | p.m([(-.13, .1), (-.12, .42), (0, .2)]), 'c9a2e6', puff=60, cast=0, rim=0)
+    B = motif(bat, 1.05, .60, outer=.6); stamp(s, B, .19, [((k * 2 + 1.5) * .25, (.25 if k % 2 else .75) + q) for k in range(4) for q in (0, 1)], .9); s.save('wall_dstripe')
+def w_stencil():
+    s = Tile(2.0, 'b9b5b4'); concrete_bits(s, 'a39f9f'); s.put(ss(.1, .9, cloudy(s, 2)) * .4, 'c9c4bf'); s.dabs(.10, .4, 2.8, .5, 3, .03, 6); u, v, i, j = cell(s, 2, 2, .5); e = np.minimum(.5 - np.abs(u), .5 - np.abs(v)); s.ink(e, .0040, .7); s.put(ss(.012, .007, np.abs(e - .011)) * .5, 'dcd8d2'); q = np.hypot(np.abs(u) - .43, np.abs(v) - .43) - .013; edge(s, q, '8f8a8c', .0026, .7)
+    def face(p):
+        from ink_icon import ell, arc
+        q = p.m(ell(0, -.10, .80, .66)) | p.m([(.78, 0), (.74, .94), (.12, .44)], rd=30) | p.m([(-.78, 0), (-.74, .94), (-.12, .44)], rd=30)
+        for sx in (-1, 1): q = q & ~p.m(ell(sx * .34, -.04, .16, .22))
+        q = q & ~p.m([(-.10, -.34), (.10, -.34), (0, -.46)]) & ~p.tube(arc(.12, -.46, .12, 180, 350), .035) & ~p.tube(arc(-.12, -.46, .12, 190, 360), .035) & ~(np.abs(p.X) < .028); p.fill(q, '4a4656')
+    def arrow(p): q = p.m([(-.9, -.16), (.25, -.16), (.25, -.55), (.92, 0), (.25, .55), (.25, .16), (-.9, .16)]) & ~(np.abs(p.X + .30) < .035); p.fill(q, 'c4553a')
+    def nine(p): from ink_icon import ell; q = (p.m(ell(-.45, .28, .38, .42)) & ~p.m(ell(-.45, .28, .16, .20))) | p.tube([(-.16, .2), (-.24, -.60)], .11); q2 = p.m(ell(.45, 0, .38, .70)) & ~p.m(ell(.45, 0, .15, .46)); p.fill((q | q2) & ~(np.abs(p.Y - .28) < .03) & ~(np.abs(p.X - .45) < .028), '3a7f8f')
+    def st_(p): from ink_icon import star as st; q = p.m(st(0, 0, .95, .45)) & ~p.m(st(0, 0, .62, .45)); p.fill(q & ~(np.abs(p.X) < .03), 'c99a3a')
+    wear = ss(-1.25, -.75, .75 * wnoise(11, 9) + .65 * wnoise(12, 2.2)); keep = s.col.copy(); f = lambda g, w, at: stamp(s, motif(g, outer=0), w, at, .60); f(face, .46, [(.50, .50)]); f(arrow, .40, [(1.50, .50)]); f(nine, .40, [(1.0, 1.50)]); f(st_, .36, [(.0, 1.50)]); s.col = keep + (s.col - keep) * wear[..., None]; s.col = np.roll(s.col, (512, -256), (0, 1)); s.save('wall_stencil')
+def w_oldbrick():
+    from scipy.ndimage import distance_transform_edt as edt
+    s = Tile(2.0, 'cbbba6'); u, v, i, j = cell(s, 5, 16, .5); w, h = .2, 2 / 32; ro = .0022 * wnoise(5, 9) + .0010 * wnoise(6, 3); d = np.maximum(np.abs(u) - w + .010, np.abs(v) - h + .010); cn = np.hypot(np.maximum(np.abs(u) - w + .022, 0), np.maximum(np.abs(v) - h + .022, 0)) - .012; d = np.maximum(d, cn) + ro; t = rnd(i, j)[..., None]; pal = [hx(c) for c in ('9a5442', 'b0674e', '86483e', 'c07f5e', '7a4a4a')]; c = pal[4]
+    for k in range(4): c = np.where(t < .85 - k * .22, pal[k], c)
+    s.put(d < 0, c); s.put((d < -.003) * ss(h - .026, h - .018, v) * .35, 'e8b08c'); s.put((d < -.003) * ss(-h + .028, -h + .018, v) * .35, '5a2f3a'); s.put((d < -.006) * (wnoise(9, 2) > 1.9) * .35, '5a2f3a'); s.dabs(.042, .1, 2.0, .6, 5, .075, 5); s.ink(np.abs(d + .001), .0017, .85)
+    a = rnd(i, j, 5); q = np.abs(u - (a - .92) * 2.2 - .5 * v + .010 * wnoise(14, 7)); s.ink(np.where((d < -.004) & (a > .86), q, 9), .0013, .8)
+    m = wnoise(23, 46) + .10 * wnoise(24, 7) > 1.75; P = 128; M = np.pad(m, P, mode='wrap'); e = (edt(~M) - edt(M))[P:-P, P:-P] * s.px                   # old plaster still clinging on
+    s.put(ss(.020, .0, e) * (e > 0) * .45, '3a2430'); s.put(ss(s.px, -s.px, e), 'e6d9c4'); s.put((e < 0) * ss(-.030, -.004, e) * .5, 'c4b097'); s.put((e < -.01) * (np.abs(wnoise(31, 12)) < .035) * .6, '9a8672'); s.ink(np.abs(e), .0022, .9); s.save('wall_oldbrick')
+def w_gingham():
+    s = Tile(2.0, 'fdf3ee'); n = 16; k = s.size / n; a = np.mod(np.floor(s.x / k), 2); b = np.mod(np.floor(s.y / k), 2); s.put(((a + b) == 1) * 1., 'f7c3cf'); s.put((a + b) == 2, 'ee93ab'); ex = np.abs(np.mod(s.x / k + .5, 1) - .5) * k; ey = np.abs(np.mod(s.y / k + .5, 1) - .5) * k; g = np.sin((s.x + s.y) * 2 * np.pi / .0125); s.put((a + b == 1) * (g > .2) * .30, 'ffffff'); s.dabs(.05, .785, 2.0, .35, 3, .02, 3); s.ink(np.minimum(ex, ey), .0009, .30)
+    def h(p): from make_ui_icons import ic_love; p.add(p.m(__import__('ink_icon').heart(0, 0, .85)), 'e2506e', puff=260); p.dot(-.36, .38, .15, .08, 40)
+    stamp(s, motif(h), .115, [((i * .5 + .25 * (j % 2) + .0625) % 2, j * .25 + .0625) for j in range(8) for i in range(4)][::1], .95); s.save('wall_gingham')
+def w_trellis():
+    s = Tile(2.0, 'dcebd8'); s.put(ss(-.2, .8, cloudy(s, 7)) * .5, 'cfe3cf'); s.dabs(.085, 1.35, 2.4, .5, 4, .025, 3); k = .5; p1 = np.abs(np.mod((s.x + s.y) / k + .5, 1) - .5) * k / 1.414; p2 = np.abs(np.mod((s.x - s.y) / k + .5, 1) - .5) * k / 1.414
+    for q in (p1, p2): s.put(ss(.030, .020, np.abs(q - .006)) * .22, '5f7f6a'); edge(s, q - .0155, 'fffaf0', .0028, .8); s.put(ss(.0035, .0015, np.abs(q - .009)) * .5, 'd9cdb8')
+    def rose(p):
+        from ink_icon import spl, tr, ell, arc
+        for a in (25, 150, 265): p.add(p.m(tr(spl([(0, 0), (.45, .26), (.98, 0), (.45, -.26)]), 0, 0, .98, a)), '6fa878', puff=60, ang=a); p.pen(tr([(.4, 0), (.86, 0)], 0, 0, .98, a), 8)
+        for i in range(5): a = 72 * i + 18; p.add(p.m(ell(.30 * np.cos(np.radians(a)), .30 * np.sin(np.radians(a)), .33, .30, a)), 'f08fa6', puff=110)
+        p.add(p.m(ell(0, 0, .33)), 'e8708f', puff=120); p.pen(spl([(.20, .06), (.05, .20), (-.16, .08), (-.10, -.12), (.08, -.10), (.06, .04)], False), 13)
+    def bud(p): from ink_icon import ell, tr, spl; [p.add(p.m(tr(spl([(0, 0), (.4, .24), (.9, 0), (.4, -.24)]), 0, -.1, 1, a)), '7fb585', puff=60) for a in (30, 150)]; p.add(p.m(ell(0, .10, .34, .40)), 'fbd3da', puff=160); p.pen([(0, .40), (-.06, .02)], 11)
+    at = [(x, y) for i in range(4) for j in range(4) for x, y in ((i * .5, j * .5), (i * .5 + .25, j * .5 + .25))]; R_ = motif(rose, 1.05, 1.05); stamp(s, R_, .185, [q for n, q in enumerate(at) if n % 2 == 0], 1, True); stamp(s, motif(bud, 1.05, .7), .12, [q for n, q in enumerate(at) if n % 2], 1, True); s.save('wall_trellis')
+def w_ribbon():
+    s = Tile(2.0, 'fbf1ea'); u, v, i, j = cell(s, 5, 1); wob = .0022 * per(s.y, 2, 4, i); s.put(np.abs(u + wob) < .068, 'cfc0ee'); s.put(np.abs(u + wob) < .040, 'e2d6f8'); s.dabs(.07, 1.57, 3.0, .45, 4, .022, 3); s.ink(np.abs(np.abs(u + wob) - .068), .0016, .7); q = np.abs(np.abs(u + wob) - .055); s.put(ss(.004, .002, q) * (np.mod(s.y / .025, 1) < .55), 'fffaff'); U = np.abs(np.abs(u) - .2 + .045); s.put(ss(.0048, .003, np.abs(U - .0)), 'f3bccb')
+    def b(p): from make_ui_icons import bow; bow(p, 'f08fae', 'd9688f')
+    stamp(s, motif(b, 1.05, 1.0), .235, [((i + .5) * .4, (.30 + .8 * i + j) % 2) for i in range(5) for j in range(2)]); u, v, i, j = cell(s, 5, 10, 0, .2); d = heart(u, v, .020) + 9 * ((i + j) % 2); s.put(ss(0, -.002, d), 'ee93ab'); s.save('wall_ribbon')
+def w_panel():
+    s = Tile(2.0, 'b9794a'); rng = np.random.default_rng(9); n = 10; w = 2 / n; i = np.floor(s.x / w).astype(int) % n; f = (s.x / w - np.floor(s.x / w)) * w; C = ['b9794a', 'c48554', 'ad6d42', 'cb9060', 'b47248']; order = [0, 2, 1, 4, 3, 0, 1, 2, 3, 4]
+    for k in range(n): s.put(i == k, C[order[k]])
+    s.dabs(.050, 1.57, 5.5, .6, 4, .05, 4); g = np.zeros((T, T))
+    for k in range(n): m = i == k; a = rng.random(5) * 6; y0 = rng.random() * 2; dy = (s.y - y0 + 1) % 2 - 1; fx = f - w * (.5 + .2 * np.sin(a[4])); r_ = np.sqrt((fx / .038) ** 2 + (dy / .34) ** 2 + .10) + .10 * per(s.y, 2, 3, a[0]) + .04 * per(s.y, 2, 9, a[1]); g = np.where(m, np.abs(np.mod(r_ * 2.6, 1) - .5) * 2, g)
+    s.put(ss(.84, .97, g) * .48, '7a4526'); s.put(ss(.16, .04, g) * .16, 'e0a878'); e = np.minimum(f, w - f) + .0010 * per(s.y, 2, 7, i); s.put(ss(.020, .006, e) * .5 * (f > w / 2), '6b3a28'); s.put(ss(.016, .006, e) * .35 * (f < w / 2), 'efbf90'); s.ink(e, .0044, .95); s.save('wall_panel')
+def w_sage():
+    s = Tile(2.0, 'b9c9ac'); s.put(ss(-.3, .8, cloudy(s, 13)) * .6, 'aebf9f'); s.dabs(.085, 1.35, 2.4, .5, 4, .028, 3)
+    def fern(p):
+        from ink_icon import spl, tr
+        B = spl([(-.10, -1.0), (.04, -.4), (.0, .2), (-.12, .9)], False); p.add(p.tube(B, [.022, .012]), '6f8f66', puff=18, cast=0)
+        for t in range(9):
+            q = B[int(4 + t * (len(B) - 8) / 9)]
+            for sx in (-1, 1): L = .52 - .045 * t; a = 90 - sx * (62 - 2 * t); p.add(p.m(tr(spl([(0, 0), (.35, .15), (.75, .12), (1, 0), (.75, -.12), (.35, -.15)]), q[0], q[1], L, a)), ('7f9f74', '8fae82')[t % 2], puff=36, cast=0, ang=a, ink=.8)
+    def euc(p):
+        from ink_icon import spl, ell
+        B = spl([(.16, -1.0), (-.06, -.3), (.08, .3), (-.06, .92)], False); p.add(p.tube(B, [.022, .010]), '8a6f52', puff=18, cast=0)
+        for t in range(6):
+            q = B[int(5 + t * (len(B) - 7) / 6)]
+            for sx in (-1, 1): r_ = .185 - .015 * t; y = q[1] + (.16 if sx > 0 else .02); p.pen([tuple(q), (q[0] + sx * r_ * .6, y + .03)], 6, '8a6f52', taper=0); p.add(p.m(ell(q[0] + sx * (r_ + .10), y + .06, r_, r_ * .84, sx * 25)), ('e9eddb', 'd6dfc6')[(t + (sx > 0)) % 2], puff=60, cast=0, ink=.8, tone=.45, rim=.5); p.pen([(q[0] + sx * .12, y + .03), (q[0] + sx * (r_ * 1.3 + .10), y + .09)], 3, '8fa07e')
+        p.add(p.m(ell(-.06, .95, .07, .10)), 'e9eddb', puff=40, cast=0, ink=.8, tone=.45)
+    def berry(p):
+        from ink_icon import spl, ell
+        for a, b in (((0, -.95), (0, .3)), ((0, -.3), (-.45, .45)), ((0, -.1), (.42, .52))): p.add(p.tube([a, b], .018), '8a6f52', puff=16, cast=0, ink=.7)
+        for x, y in ((0, .45), (-.52, .56), (.50, .64), (-.24, .20), (.24, .26)): p.add(p.m(ell(x, y, .16)), 'e0a183', puff=150, cast=0, ink=.9); p.dot(x - .05, y + .06, .035)
+    a, b, c = [np.pad(turned(motif(f, .85, 1.12, outer=.45), t), ((2, 2), (2, 2), (0, 0))) for f, t in ((fern, 9), (euc, -8), (berry, 5))]; stamp(s, a, .44, grid(s, 4, 4, .5)[0::2], .9, True); stamp(s, b, .43, grid(s, 4, 4, .5)[1::2], .9, True); stamp(s, c, .17, grid(s, 4, 4, .5, .25, .02), .85, True); s.save('wall_sage')
+def gear_(p, x, y, r, n, line, fill=None):
+    from ink_icon import ell
+    P = [(x + R * np.cos(2 * np.pi * (i + o) / n), y + R * np.sin(2 * np.pi * (i + o) / n)) for i in range(n) for o, R in ((-.30, r * .84), (-.18, r), (.18, r), (.30, r * .84))]; P.append(P[0])
+    if fill: p.fill(p.m(P[:-1]) & ~p.m(ell(x, y, r * .5)), fill, .55)
+    p.pen(P, 7, line, taper=0); [p.pen(np.r_[ell(x, y, r * q), ell(x, y, r * q)[:1]], 5, line, taper=0) for q in (.62, .18)]
+    for a in np.linspace(0, 2 * np.pi, 6)[:-1]: p.pen([(x + r * .18 * np.cos(a), y + r * .18 * np.sin(a)), (x + r * .62 * np.cos(a), y + r * .62 * np.sin(a))], 5, line, taper=0)
+def w_blueprint():
+    s = Tile(2.0, '27507f'); s.put(ss(-.3, .9, cloudy(s, 17)) * .6, '1f4470'); s.dabs(.10, .4, 2.8, .5, 3, .03, 3); 
+    for n, w_, o in ((40, .0010, .28), (8, .0018, .45)): u, v, i, j = cell(s, n, n); e = s.size / n / 2 - np.maximum(np.abs(u), np.abs(v)); s.put(ss(w_ * 2, w_, e) * o, '9cc4e6')
+    L = 'd6e8f6'
+    def gears(p): gear_(p, -.22, .18, .62, 14, L, '4a7fb2'); gear_(p, .56, -.40, .38, 9, L, '4a7fb2'); gear_(p, -.52, -.66, .26, 7, L, '4a7fb2'); p.pen([(-.95, .18), (.60, .18)], 3, L, taper=0, op=.6); p.pen([(-.22, .95), (-.22, -.95)], 3, L, taper=0, op=.6)
+    def gauge(p):
+        from ink_icon import ell, arc
+        c = lambda P: np.r_[P, P[:1]]; p.fill(p.m(ell(0, .12, .66)), '4a7fb2', .45); p.pen(c(ell(0, .12, .70)), 9, L, taper=0); p.pen(c(ell(0, .12, .58)), 4, L, taper=0)
+        for a in range(-40, 221, 26): q = np.radians(a); p.pen([(.44 * np.cos(q), .12 + .44 * np.sin(q)), (.55 * np.cos(q), .12 + .55 * np.sin(q))], 6, L, taper=0)
+        p.pen([(0, .12), (.27, .42)], 9, L); p.dot(0, .12, .07, col=L); p.pen([(-.14, -.57), (-.14, -.92), (.14, -.92), (.14, -.57)], 7, L, taper=0)
+    def ship(p):
+        from ink_icon import ell, spl
+        c = lambda P: np.r_[P, P[:1]]; p.fill(p.m(ell(-.05, .18, .78, .36)), '4a7fb2', .5); p.pen(c(ell(-.05, .18, .78, .36)), 9, L, taper=0); p.pen(c(ell(-.05, .18, .78, .14)), 4, L, taper=0); [p.pen(P, 7, L, taper=0) for P in ([(.55, .36), (.92, .58), (.92, .24), (.70, .18)], [(.55, .0), (.92, -.22), (.92, .12)], [(-.40, -.36), (-.32, -.54), (.18, -.54), (.28, -.36), (-.40, -.36)], [(-.28, -.36), (-.30, -.14)], [(.18, -.36), (.22, -.16)], [(-.66, .40), (-.62, .70), (-.42, .50)], [(-.34, .52), (-.24, .78), (-.10, .54)])]; [p.dot(-.24 + i * .16, -.45, .035, col=L) for i in range(3)]
+    G, H, Z = motif(gears, S=512, outer=0), motif(gauge, S=512, outer=0), motif(ship, 1.05, .85, S=512, outer=0)
+    def cog(p): gear_(p, 0, 0, .9, 10, L, '4a7fb2')
+    K = motif(cog, S=512, outer=0); stamp(s, G, .62, [(.48, .48), (1.48, 1.48)], .85); stamp(s, Z, .66, [(1.48, .46), (.48, 1.46)], .85); stamp(s, H, .32, [(1.0, .98), (.0, 1.98)], .85); stamp(s, K, .20, [(1.0, .14), (.0, 1.14), (.02, .74), (1.02, 1.74)], .8)
+    for y0, x0 in ((.94, 0), (1.94, 1)): d = np.abs((s.y - y0 + 1) % 2 - 1) + 9 * ((np.abs((s.x - x0 + 1) % 2 - 1) < .20) | (np.abs((s.x - x0 - 1 + 1) % 2 - 1) < .20)); s.put(ss(.0040, .0022, d) * (np.mod(s.x / .05, 1) < .62) * .7, L)
+    s.col = np.roll(s.col, -246, 1); s.save('wall_blueprint')
+def w_brass():
+    s = Tile(2.0, 'a97b40'); c = cloudy(s, 31, 1); s.put(ss(-.3, .9, c), 'b98a4a'); s.put(ss(.0, 1, -c) * .6, '8f6538'); s.dabs(.075, 1.35, 2.6, .5, 3, .03, 4); s.put(ss(.9, 2.2, wnoise(8, 26)) * .35, '71907f'); s.put((wnoise(3, 1.4) > 2.3) * .35, '5a3a28'); ogee(s, 'dcb468', .0050)
+    stamp(s, motif(medallion('c99a50', 'd6aa5e', 'f3d592', 'gear'), .85, 1.0, outer=.45, line=.8), .355, grid(s, 4, 4), .92); u, v, i, j = cell(s, 4, 4, .5, .25, 0); d = np.hypot(np.abs(u), v) - .019; edge(s, d, 'e8c47c', .0030, .85); s.put(ss(.006, .003, np.hypot(u + .005, v - .006)), 'fff0c8'); s.save('wall_brass')
 SET = dict(floor_wood=lambda: planks('floor_wood', ['d9a066', 'cf9459', 'e0ab74', 'c98b52'], '7a4526'), wall_paint=lambda: plaster('wall_paint', 'f3e4cb', 0, 0, sprigs('e09a88', '9fb6a0', '93a784')),
     floor_dark=lambda: planks('floor_dark', ['6b4433', '5f3b2d', '75503b', '573527'], '2b1a1c', seed=5), wall_stripe=lambda: wall('wall_stripe', 'fbeadb', stripes, after=stripes_ink), wall_heart=lambda: wall('wall_heart', 'fbd9d4', hearts), wall_night=lambda: wall('wall_night', '252547', night), wall_lilac=lambda: wall('wall_lilac', 'd6c6ee', lilac), wall_brick=lambda: wall('wall_brick', 'd9c3ab', brick, op=.12), wall_holo=lambda: wall('wall_holo', 'e6d8ff', holo, op=.25), wall_damask=lambda: wall('wall_damask', '3b2344', damask, op=.3), wall_street=lambda: wall('wall_street', 'cfc6bb', street, op=.25),
     floor_check=lambda: checks('floor_check', 'fdf1e6', 'f2b4b4', 8), floor_tile=lambda: checks('floor_tile', 'f7f6ff', '4b4a78', 8, gloss=True), floor_carpet=lambda: wall('floor_carpet', 'b59ad8', carpet, op=.2), floor_stone=lambda: wall('floor_stone', '7d7a8c', stone, op=.1), floor_concrete=lambda: wall('floor_concrete', 'b9bab5', concrete, op=.12))
+SET.update({k.replace('w_', 'wall_', 1): v for k, v in list(globals().items()) if k.startswith('w_')})
 if __name__ == '__main__':
-    for i in (list(SET) if sys.argv[1:] == ['all'] else sys.argv[1:]): SET[i]()
+    import gate; gate.enter('light')      # one preview at a time on this PC
+    from ink_icon import patient
+    for i in (list(SET) if sys.argv[1:] == ['all'] else sys.argv[1:]): patient(SET[i])

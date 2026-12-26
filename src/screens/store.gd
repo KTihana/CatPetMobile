@@ -25,7 +25,7 @@ func fill() -> void:
 			if not State.have(id): own = false
 			worth += int(Data.items[id].price)
 		col.add_child(UI.panel(UI.column([r, UI.label(Data.THEMES[t], 54, UI.ROSE), UI.wrap(UI.label("All %d things of this theme at once. Or save up %d coins." % [ids.size(), worth], 36), 840), _buy(t, own or State.s.packs.has(t), "pack")], 12)))
-	col.add_child(UI.wrap(UI.label("No adverts, no random boxes, no coins for sale. Everything in the packs can also be earned by playing.", 34, UI.INK), 840))
+	col.add_child(UI.wrap(UI.label("No adverts, no coins for sale, and nothing random costs real money. Everything in the packs can also be earned by playing.", 34, UI.INK), 840))
 	var b := UI.button("Restore purchases", func(): Main.me.toast("Nothing to restore in this test version"), UI.LILAC, 38)
 	col.add_child(b)
 	var sc := ScrollContainer.new()
@@ -63,7 +63,9 @@ func gate(id: String, price: String) -> void:
 		Main.me.close_sheet()
 		confirm(id, price), UI.MINT))
 func confirm(id: String, price: String) -> void:
-	if not State.store_ready(): return Main.me.toast("The shop opens soon")
+	if not State.store_ready():
+		Main.me.toast("The shop opens soon")
+		return
 	Main.me.ask("Test purchase", "This version takes no money. It unlocks %s as a real %s purchase would." % [Data.THEMES.get(id, "Cat Pet Plus"), State.PRICES[price]], "Unlock", func():
 		if State.purchase(id):
 			Sfx.play("gift")

@@ -98,6 +98,7 @@ func button(t: String, cb: Callable, c := PINK, size := 46, ic := "") -> Button:
 	tint_button(b, c)
 	if ic != "":
 		b.icon = icon(ic)
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS      # icons are painted at 256 and shrink cleanly
 		b.add_theme_constant_override("icon_max_width", int(size * 1.7))
 		b.expand_icon = false
 	b.pressed.connect(func():
@@ -127,7 +128,9 @@ func pic(id: String, cb: Callable, c := PAPER, sz := 150, cap := "", badge := ""
 	t.texture = icon(id)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_KEEP_SIZE, 14)
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var m := int(sz * 0.075)                      # small rim, so the picture fills the button
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_KEEP_SIZE, m + 3)
 	t.offset_bottom -= 8
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(t)
@@ -148,6 +151,7 @@ func image(id: String, sz: float) -> TextureRect:
 	t.texture = icon(id)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	t.custom_minimum_size = Vector2(sz, sz)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return t

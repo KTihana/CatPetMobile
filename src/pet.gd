@@ -27,6 +27,7 @@ var _pivot := ""                 # what to do once the turn is finished
 var _hop := {}                   # {from, to, t, secs, up, cb}
 var think_t := 1.5
 var auto := true                 # false: a care scene or guest tells it what to do
+var lock := ""                   # the scene that holds this cat; nobody else moves it, turns its eyes or speaks for it
 var visitor := false
 var bub: Bubble
 var in_bed := false
@@ -65,21 +66,37 @@ func rest_face() -> String:
 	if lights_off: return "sleepy_drowsy"
 	return way.get("face", "neutral")
 
-func say(ic: String, t := 2.4, words := "") -> void:
+## A thought in a bubble: a picture, two joined with "+", or a star cat's word. Never our words.
+## While a scene holds the cat, only that scene may use it (scene = true).
+func say(ic: String, t := 2.4, scene := false) -> void:
+	if lock != "" and not scene: return
 	hush()
 	var s := fx.get_parent() as Screen if fx else null
 	if s == null: return
-	bub = Bubble.make(ic, words if words != "" else (Bubble.WORDS.get(ic, "") if room else ""), t)
+	bub = Bubble.make(ic, t)
+	if scene: bub.set_meta("scene", true)
 	s.ui.add_child(bub)
 	s.ui.move_child(bub, 0)
 	_place_bubble()
+## Luna, Cosmo and Commet know a few words of their own. Everybody else thinks in pictures.
+func star() -> bool: return int(c.get("kind", 0)) >= 5
+func speak(hr: String, t := 3.4, scene := false) -> bool:
+	var i := Bubble.word(hr) if star() else -1
+	if i >= 0: say("word_%d" % i, t, scene)
+	return i >= 0
 func hush() -> void:
 	if is_instance_valid(bub): bub.queue_free()
 	bub = null
 func _exit_tree() -> void: hush()
 func _place_bubble() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if cam and is_instance_valid(bub): bub.aim_at(cam.unproject_position(top()), get_viewport().get_visible_rect().size)
+	if not cam or not is_instance_valid(bub): return
+	bub.out = not on_screen(cam)
+	if not bub.out: bub.aim_at(cam.unproject_position(top()), get_viewport().get_visible_rect().size)
+## Most of the head is in the picture.
+func on_screen(cam: Camera3D) -> bool:
+	var h := a.head_pos()
+	return not cam.is_position_behind(h) and get_viewport().get_visible_rect().has_point(cam.unproject_position(h))
 
 # ------------------------------------------------------------------ the floor
 static var _sig := 0
@@ -94,7 +111,7 @@ static func solids(r: Room) -> Array:
 	_seen_frame = fr
 	var list: Array = []
 	for o in r.things:
-		if is_instance_valid(o) and Data.items[o.get_meta("id")].cat in ["furn", "bed", "plant", "trinket"] and o.position.y < 0.12: list.append([o, Data.bounds(o.get_meta("id")), Room.FS])
+		if is_instance_valid(o) and Data.items[o.get_meta("id")].cat in ["furn", "bed", "plant", "trinket", "card"] and o.position.y < 0.12: list.append([o, Data.bounds(o.get_meta("id")), Room.FS])
 	for o in r.get_meta("extra", []):
 		if is_instance_valid(o): list.append([o, o.get_meta("foot"), 1.0])
 	var sig := 17
@@ -135,7 +152,7 @@ func discs(anim := "") -> Array:
 	var L: float = a.S.L
 	match anim:
 		"sleep": return [[0.0, L * 0.46 + r * 0.9]]
-		"walk", "run", "stand", "eat", "chew", "stretch", "loaf", "roll", "flop", "knead", "crouch", "pounce", "tippytap", "shake", "scared", "twirl", "air": return [[reach(), h * 0.95], [0.08, r * 1.15], [-L * 0.42, r * 1.15]]
+		"walk", "run", "stand", "eat", "chew", "stretch", "loaf", "roll", "flop", "knead", "crouch", "pounce", "tippytap", "shake", "scared", "twirl", "air", "rollover", "playdead": return [[reach(), h * 0.95], [0.08, r * 1.15], [-L * 0.42, r * 1.15]]
 	return [[0.24, h], [-0.12, r * 1.4]]
 func _disc_at(d: Array, p: Vector3, yaw: float) -> Vector2: return Vector2(p.x + sin(yaw) * d[0], p.z + cos(yaw) * d[0])
 ## On the floor, or about to be. A cat still turning at the foot of its perch counts too.
@@ -278,11 +295,13 @@ func _set_off() -> void:
 	if _path.is_empty(): _path = PackedVector3Array([position])
 	moving = true
 	_pivot = ""
-	if room == null or cat_gap(position, rotation.y, "walk") >= 0.0: a.play("run" if _run else "walk", 0.16)
+	_dodge_t = 0.0
+	if room == null or cat_gap(position, rotation.y, "walk") >= 0.0: _gait(true, true)
 func stop() -> void:
-	if moving: a.play("sit", 0.25)
-	if moving or _pivot != "": a.hop = 0.0
+	if moving or (_pivot != "" and a.anim in ["walk", "run"]): a.play("sit", 0.28)
 	_pivot = ""
+	if _turn_cb.is_valid() and _hop.is_empty() and on_floor(): seat = {}        # it was only about to climb up there
+	_turn_cb = Callable()
 	moving = false
 	_speed = 0.0
 	_cb = Callable()
@@ -336,7 +355,7 @@ func taken(n: Node3D, i := 0) -> bool:
 func climb(n: Node3D, i: int, spot: Vector3, then: Callable, run := false, face := 0.0) -> void:
 	var foot := edge_of(Vector3(spot.x, 0, spot.z))
 	walk_to(foot, func() -> void:
-		if taken(n, i) or not is_instance_valid(n):
+		if not is_instance_valid(n) or taken(n, i):
 			do("sit")
 			return
 		seat = {"node": n, "i": i, "pos": spot}
@@ -350,21 +369,35 @@ func _pivot_then(cb: Callable) -> void:
 	else: _turn_cb = cb
 func seat_pos(n: Node3D, s: Dictionary) -> Vector3: return n.position + Basis(Vector3.UP, n.rotation.y) * s.pos
 
+## On its feet or sitting. It never changes its mind faster than you can see.
+var _swap := 0.0
+func _gait(up: bool, now_ := false) -> void:
+	var g := "sit" if not up else "run" if _run and moving else "walk"
+	if a.anim == g or (_swap > 0.0 and not now_): return
+	_swap = 0.40
+	a.play(g, 0.24)
+## Little hops while it shuffles; they fade out by themselves.
+var _bounce := 0.0
+var _bounce_to := 0.0
+func _hopping(dt: float) -> void:
+	if _bounce > 0.0 or _bounce_to > 0.0:
+		_bounce = move_toward(_bounce, _bounce_to, dt * 0.9)
+		a.hop = _bounce
+	_bounce_to = 0.0
 ## One step of a turn. With room to spare it steps round on its paws; squeezed in, it shuffles round sitting.
 func _turn_step(dt: float, rate: float) -> bool:
 	var err := angle_difference(rotation.y, turn_to)
 	var ny := rotate_toward(rotation.y, turn_to, dt * rate * clampf(absf(err) * 2.0, 0.25, 1.0))
 	if room == null or (seat.is_empty() and cat_gap(position, rotation.y, "walk") >= -0.02 and cat_gap(position, ny, "walk") >= -0.02):
-		var g := "run" if _run and moving else "walk"
-		if a.anim != g: a.play(g, 0.16)
+		_gait(true)
 		a.step(absf(angle_difference(rotation.y, ny)) * 0.30 * clampf(1.0 - _speed * 2.0, 0.0, 1.0))
-		a.hop = move_toward(a.hop, 0.0, dt)
 		rotation.y = ny
 		return true
-	if a.anim != "sit": a.play("sit", 0.14)
+	_gait(false)
+	if a.anim in ["walk", "run"]: return false            # only just got up: waits rather than swinging its nose into somebody
 	if cat_gap(position, ny, "sit") < minf(-0.02, cat_gap(position, rotation.y, "sit")): return false
 	_shuffle += dt * 9.0
-	a.hop = absf(sin(_shuffle)) * 0.05
+	_bounce_to = absf(sin(_shuffle)) * 0.05
 	rotation.y = ny
 	return true
 var _shuffle := 0.0
@@ -383,22 +416,31 @@ func _steer(dt: float) -> void:
 		_arrive()
 		return
 	var d := aim_ - here
-	if d.length() > 0.02: turn_to = atan2(d.x, d.z)
-	if room and _speed < 0.2 and cat_gap(here, turn_to, "walk") < 0.0:       # a cat in the way at once: set off past it
-		for k in [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3, 2.8, -2.8, PI]:
-			var v := here + Vector3(sin(turn_to + k), 0, cos(turn_to + k)) * 0.3
-			if cat_gap(here, turn_to + k, "walk") >= 0.02 and gap(Vector2(v.x, v.z)) >= body_r() * 0.86:
+	if d.length() > (0.14 if last else 0.02): turn_to = atan2(d.x, d.z)       # so close to the end a direction means nothing
+	_dodge_t = maxf(0.0, _dodge_t - dt)
+	if room and (_speed < 0.2 or _dodge_t > 0.0):                             # a cat in the way at once: set off past it, on one side
+		if cat_gap(here, turn_to, "walk") >= (0.07 if _dodge_t > 0.0 else 0.0): _dodge_t = 0.0
+		elif _dodge_t > 0.0 and _way_out(here, _dodge, 0.0): turn_to = _dodge
+		else:
+			for k in [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3, 2.8, -2.8, PI]:
+				k *= _side                               # the side it chose last time comes first
+				if not _way_out(here, turn_to + k, 0.02): continue
 				turn_to += k
+				_side = signf(k)
+				_dodge = turn_to
+				_dodge_t = 0.9
 				break
 	var err := absf(angle_difference(rotation.y, turn_to))
 	if err > 0.02 and not _turn_step(dt, 6.5 if _run else 4.6): _stuck += dt
 	err = absf(angle_difference(rotation.y, turn_to))
 	# strides only the way it faces, and slows into the stop
 	var want := minf(top_v, sqrt(2.0 * 2.2 * maxf(left - 0.03, 0.0)) + 0.06) * clampf((cos(err) - 0.80) / 0.17, 0.0, 1.0)
-	if room and cat_gap(here, rotation.y, "walk") < -0.02:
+	if room and cat_gap(here, rotation.y, "walk") < -0.02 and not _way_out(here, rotation.y, 0.0):
 		want = 0.0
-		if a.anim != "sit": a.play("sit", 0.14)
-	elif a.anim == "sit" and want > 0.0: a.play("run" if _run else "walk", 0.16)
+		_gait(false)
+	elif want > 0.0:
+		_gait(true)
+		if a.anim == "sit": want = 0.0                # up first, then off
 	_speed = move_toward(_speed, want, dt * (5.0 if want < _speed else 3.2))
 	var m := minf(_speed * dt, left)
 	if m > 0.0:
@@ -421,10 +463,21 @@ func _steer(dt: float) -> void:
 		_stuck = 0.55
 		_path = find_path(position, _to)
 		_pi = 0
-		if _path.is_empty() or _long > 7.0: _arrive()
+		if not auto and _long > 3.0 and Vector2(_to.x - position.x, _to.z - position.z).length() < 2.2:      # a scene is waiting: over their heads, then
+			var cb := _cb
+			var to := edge_near(_to)
+			stop()
+			hop_to(to, cb if cb.is_valid() else Callable(), 0.35)
+		elif _path.is_empty() or _long > 7.0: _arrive()
+var _dodge := 0.0
+var _side := 1.0
+var _dodge_t := 0.0
+func _way_out(here: Vector3, yaw: float, room_: float) -> bool:
+	var g := cat_gap(here, yaw, "walk")
+	if g < room_ and (auto or cat_gap(here + Vector3(sin(yaw), 0, cos(yaw)) * 0.15, yaw, "walk") < g + 0.05): return false       # already touching: only in a scene, and only a step that leads apart
+	return gap(Vector2(here.x + sin(yaw) * 0.3, here.z + cos(yaw) * 0.3)) >= body_r() * 0.86
 func _arrive() -> void:
 	moving = false
-	a.hop = 0.0
 	_speed = 0.0
 	_stuck = 0.0
 	turn_to = rotation.y
@@ -458,7 +511,7 @@ func _flying(dt: float) -> void:
 	if h.cb.is_valid(): h.cb.call()
 	if h.has("then"): _set_off() if seat.is_empty() else walk_to(_to, _cb, _run)
 
-const STAY := ["sleep", "roll", "flop", "scared", "bath", "tumble", "twirl", "pounce"]
+const STAY := ["sleep", "roll", "flop", "scared", "bath", "tumble", "twirl", "pounce", "rollover", "playdead"]
 func _turning(dt: float) -> void:
 	var err := angle_difference(rotation.y, turn_to)
 	if _pivot == "" and absf(err) > 0.42 and not (a.anim in STAY) and not snooze and seat.is_empty(): _pivot = a.anim
@@ -467,17 +520,18 @@ func _turning(dt: float) -> void:
 			_pivot = a.anim
 			if _pivot in STAY and _pivot != "pounce":
 				_pivot = ""
-				a.hop = 0.0
 				return
-		if not _turn_step(dt, 4.2): turn_to = rotation.y
+		if not _turn_step(dt, 4.2) and not (a.anim in ["walk", "run"]): turn_to = rotation.y
 		if absf(angle_difference(rotation.y, turn_to)) < 0.03:
 			var q := _pivot
 			_pivot = ""
-			a.hop = 0.0
 			if not (q in ["sit", "walk"]) and not fits(q, rotation.y): q = "sit"         # somebody came along meanwhile
 			a.play(q if q != "walk" else "sit", 0.24)
 			if q == "flop": _roll_on()
-	else: rotation.y = lerp_angle(rotation.y, turn_to, 1.0 - exp(-dt * 5.0))
+	else:
+		var ny := lerp_angle(rotation.y, turn_to, 1.0 - exp(-dt * 5.0))
+		if absf(err) > 0.01 and room and seat.is_empty() and cat_gap(position, ny) < minf(-0.03, cat_gap(position, rotation.y)): turn_to = rotation.y      # no elbow room
+		else: rotation.y = ny
 	if _pivot == "" and _turn_cb.is_valid() and absf(angle_difference(rotation.y, turn_to)) < 0.12:
 		var cb := _turn_cb
 		_turn_cb = Callable()
@@ -487,11 +541,11 @@ func _turning(dt: float) -> void:
 ## Two walkers nose to nose: one sits down and lets the other by.
 var _held := 0.0
 func _yield(dt: float) -> void:
-	_held = _held + dt if moving and _speed < 0.03 and a.anim == "sit" else 0.0
+	_held = _held + dt if moving and _speed < 0.03 and (a.anim == "sit" or cat_gap(position, rotation.y, "sit") < -0.03) else 0.0
 	if _held < 0.25 or room == null: return
 	var star := func(p: Pet) -> bool: return not p.auto and room.get_parent().get("me") == p
 	if star.call(self): return
-	if auto and _held > 0.5 and cat_gap(position, rotation.y, "walk") < -0.03:      # pressed against someone who cannot move: give up the walk and step back
+	if auto and _held > 0.5 and minf(cat_gap(position, rotation.y, "walk"), cat_gap(position, rotation.y, "sit")) < -0.03:      # pressed against someone who cannot move: give up the walk and step back
 		_held = 0.0
 		stop()
 		think_t = maxf(think_t, 1.5)
@@ -521,20 +575,22 @@ func _apart(dt: float) -> void:
 			u += v * gap(Vector2(position.x, position.z) + v * 0.12)
 		push += u.normalized() * (0.28 - g)
 	if push.length() < 0.004:
-		if a.anim == "sit" and _pivot == "": a.hop = move_toward(a.hop, 0.0, dt * 0.4)
 		return
 	var s := push.limit_length(0.35) * minf(1.0, dt * 9.0)
 	for tr: Vector2 in [s, s.rotated(0.8), s.rotated(-0.8), s.rotated(PI / 2), s.rotated(-PI / 2)]:      # slides along whatever is behind it
 		var n := position + Vector3(tr.x, 0, tr.y)
+		if cat_gap(n, rotation.y) < minf(0.0, cat_gap(position, rotation.y)) - 0.004: continue        # not out of one cat and into another
 		if gap(Vector2(n.x, n.z)) >= minf(g, 0.30) and n.z < FRONT and absf(n.x) <= maxf(2.1, absf(position.x)):
 			position = n
 			if s.length() > 0.004 and a.anim == "sit":            # scoots over in little hops, never glides
 				_shuffle += dt * 16.0
-				a.hop = absf(sin(_shuffle)) * 0.05
+				_bounce_to = absf(sin(_shuffle)) * 0.05
 			return
 
 func tick(dt: float) -> void:
 	dt = minf(dt, 0.05)
+	_swap = maxf(0.0, _swap - dt)
+	if not (is_finite(turn_to) and is_finite(rotation.y) and position.is_finite()): _mend()
 	if not _hop.is_empty(): _flying(dt)
 	elif moving:
 		_steer(dt)
@@ -543,7 +599,8 @@ func tick(dt: float) -> void:
 	else:
 		_turning(dt)
 		if _hop.is_empty(): _apart(dt)
-	if seat.is_empty() and _hop.is_empty() and room: position.y = move_toward(position.y, 0.02 if room.on_rug(position.x, position.z) else 0.0, dt * 0.2)
+	if seat.is_empty() and _hop.is_empty() and room: position.y = move_toward(position.y, room.floor_y(position.x, position.z), dt * 0.3)
+	_hopping(dt)
 	if is_instance_valid(bub): _place_bubble()
 	if sleeping():
 		zz += dt
@@ -553,9 +610,43 @@ func tick(dt: float) -> void:
 		if a.mood != "asleep": a.mood = "asleep"
 	a.position.x = sin(Time.get_ticks_msec() * 0.07) * 0.012 if shiver > 0 else 0.0
 	shiver = maxf(0, shiver - dt)
-	if auto and not moving and _hop.is_empty() and _pivot == "" and not _turn_cb.is_valid():
+	if auto and lock == "" and not moving and _hop.is_empty() and _pivot == "" and not _turn_cb.is_valid():
 		think_t -= dt
 		if think_t <= 0: think()
+
+## Should a number ever break, the cat sits down where it last made sense.
+func _mend() -> void:
+	push_warning("Pet: mended a broken place")
+	if not is_finite(rotation.y): rotation.y = 0.0
+	turn_to = rotation.y
+	if not position.is_finite(): position = Vector3(0, 0, 0.6)
+	_hop = {}
+	seat = {}
+	stop()
+
+# ------------------------------------------------------------------ who is in charge
+## A scene takes the cat: whatever it was up to is forgotten, and nothing idle can touch it until let_go().
+func seize(by: String) -> void:
+	lock = by
+	auto = false
+	part()
+	hush()
+	snooze = false
+	shiver = 0.0
+	_cb = Callable()
+	if not _hop.is_empty():
+		_hop.cb = Callable()
+		_hop.erase("then")
+	if moving or _pivot != "": stop()
+	_turn_cb = Callable()
+	a.look_at_point = Vector3.INF
+func let_go(think_in := 2.0) -> void:
+	lock = ""
+	auto = true
+	think_t = think_in
+	a.look_at_point = Vector3.INF
+## Where idle eyes go. A scene points them itself, through a.look_at_point.
+func gaze(p: Vector3) -> void: if lock == "": a.look_at_point = p
 
 # ------------------------------------------------------------------ what to do
 func worst() -> int:
@@ -610,8 +701,9 @@ func climb_up(n: Node3D, i := -1) -> bool:
 	var P := Room.perch(n.get_meta("id")) if n.has_meta("id") else []
 	if n.has_meta("inside"): P = [{"pos": n.get_meta("inside"), "r": 0.4}]
 	if P.is_empty(): return false
-	if i < 0: i = randi() % P.size()
-	if taken(n, i): return false
+	var free_ := range(P.size()).filter(func(k): return not taken(n, k) and room.seat_clear(n, k))
+	if i < 0 and free_.size(): i = free_.pick_random()
+	if not i in free_: return false
 	climb(n, i, seat_pos(n, P[i]), func() -> void:
 		a.play("sit", 0.2)
 		a.mood = "purr_bliss" if n.has_meta("inside") else rest_face()
@@ -700,6 +792,7 @@ func _chase(n: int) -> void:
 		if is_instance_valid(m) and is_instance_valid(self) and m.mate == self and m.auto: m.walk_to(position.lerp(q, 0.55), Callable(), true))
 
 func think() -> void:
+	if lock != "": return
 	var st := stage()
 	way = State.persona(c)
 	a.look_at_point = Vector3.INF
@@ -799,11 +892,11 @@ func think() -> void:
 	if moving or not _hop.is_empty(): return
 	var n := worst()
 	if n >= 0 and randi() % 3 == 0:
-		say(State.NEED_ICON[n])
+		if not (star() and randi() % 3 == 0 and speak(["riba", "voda", "san", "igra", "da", "voda"][n])): say(State.NEED_ICON[n])
 		talk("ask")
 		if n == 0 and a.anim in ["sit", "watch"]: a.mood = "teary_pout"
 	elif randi() % (6 if st == 0 else 10) == 0:
-		if int(c.kind) >= 5 and randi() % 2: say("word_%d" % (randi() % 8), 3.6)
+		if star() and randi() % 2: speak(["svemir", "nebo"].pick_random() if State.daylight() < 0.3 else ["mačka", "dobro", "igra", "riba", "nebo", "svemir", "dom", "mir"].pick_random())
 		talk(["hi", "chirp"].pick_random())
 ## A smug little push at something small. It wobbles and stands up again.
 func _knock() -> void:
