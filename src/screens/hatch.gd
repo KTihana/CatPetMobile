@@ -118,6 +118,7 @@ func goodbye() -> void:
 	for i in 9:
 		fx.burst(c.global_position, ["ic_star"], 2, 0.6, 0.4, 0.18)
 		await wait(0.46)
+	if Main.me.busy: return                            # you went back home with it at the last moment
 	c.queue_free()
 	c = null
 	l.queue_free()
@@ -251,8 +252,16 @@ func pow_(p: Vector3, sz: float, kind_ := 0, secs := 0.5, col := Color("ffe27a")
 	add_child(n)
 	bursts.append([n, m, 0.0, secs])
 
+## The phone's keyboard must not cover the name.
+var name_bar: Control
+func _keyboard() -> void:
+	if name_bar == null or not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD): return
+	var kb := DisplayServer.virtual_keyboard_get_height() * size().y / maxf(1.0, float(DisplayServer.window_get_size().y))
+	var m := int(maxf(110.0 + UI.safe().w, kb + 24.0))
+	if name_bar.get_theme_constant("margin_bottom") != m: name_bar.add_theme_constant_override("margin_bottom", m)
 func tick(dt: float) -> void:
 	t += dt
+	_keyboard()
 	for i in clouds.size():
 		clouds[i].position.x += dt * (0.05 + 0.015 * i)
 		if clouds[i].position.x > 6.5: clouds[i].position.x = -6.5
@@ -272,7 +281,7 @@ func tick(dt: float) -> void:
 		comet.rotation.z = nudge * 0.8 + (sin(time * 34) * 0.012 * cracks)
 	if rays:
 		rays.rotation.z += dt * 0.25
-	if c and step >= 6: c.hop = maxf(0, sin(clampf(t / 0.7, 0, 1) * PI) * 0.9)
+	if c and step >= 6: c.hop = maxf(0, sin(clampf(t / 0.7, 0, 1) * PI) * (0.9 if step == 6 else 0.28))
 func where(k: float) -> Vector3: return FROM.lerp(LAND, k * k * (0.35 + 0.65 * k)) + Vector3(-sin(k * PI) * 1.5, 0, 0)
 func falling(dt: float) -> void:
 	if t - dt < 2.6 and t >= 2.6: Sfx.play("whoosh", 0.7, 3)
@@ -392,7 +401,7 @@ func make_rays(n: int, long: float) -> void:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.albedo_color = Color([Color("ffd98a"), Color("ffb0c8")][i % 2], 0.42)
+		m.albedo_color = Color(([Color("ffe27a"), Color("b48cff")] if kind >= 5 else [Color("ffd98a"), Color("ffb0c8")])[i % 2], 0.42)
 		var r := MeshInstance3D.new()
 		r.mesh = am
 		r.material_override = m
@@ -433,7 +442,7 @@ func born() -> void:
 	add_child(c)
 	c.mood = "starry_awe"
 	c.play("pounce", 0)
-	aim(Vector3(0, 1.7, 7.7), Vector3(0, 0.86, 0), 40)
+	aim(Vector3(0, 1.9, 7.7), Vector3(0, 1.06, 0), 40)
 	Sfx.music("theme")
 	await wait(0.7)
 	c.play("sit")
@@ -445,8 +454,12 @@ func born() -> void:
 	c.slow_blink()
 	step = 7
 	t = 0
-	title(d.name + "!", 0.07, 150)
-	if kind >= 5: title("A rare star cat", 0.18, 64)
+	title(d.name + "!", 0.03, 150)
+	if kind >= 5:                              # luna, cosmo or commet
+		title("A rare star cat", 0.125, 64)
+		Sfx.play("combo", 0.9)
+		Sfx.buzz(200, 0.7)
+		for s_ in [-1, 1]: fx.burst(Vector3(s_ * 1.35, 0.9, 0.2), ["ic_star"], 8, 1.3, 0.6, 0.22, 1.5)      # beside the cat, never over its face
 	var e := LineEdit.new()
 	e.text = d.name
 	e.max_length = 12
@@ -455,7 +468,7 @@ func born() -> void:
 	e.custom_minimum_size = Vector2(560, 130)
 	e.text_changed.connect(func(s): d.name = s.strip_edges() if s.strip_edges() != "" else Data.cats[kind].name)
 	var col := UI.column([UI.label("Name your cat", 44, Color.WHITE, 14), e, UI.button("Take me home", finish, UI.MINT, 62)], 20)
-	bottom(col, 110)
+	name_bar = bottom(col, 110)
 	UI.pop(col)
 func finish() -> void:
 	if step < 7: return

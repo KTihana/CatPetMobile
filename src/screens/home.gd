@@ -1,11 +1,13 @@
 extends Screen
 ## Home: a 3D room your cats live in. Everything they need is done with your hands.
 const Scene := preload("res://src/life/scene.gd")
+const RoomsBar := preload("res://src/rooms_bar.gd")
 var room: Room
 var pets: Array[Pet] = []
 var me: Pet
 var mode := ""                      # "" food water play bath treat gift
 var act: Scene                      # the care scene going on
+var fun: Node3D                     # wishes, tricks, floor toys, visitors: src/v3/fun.gd
 var hud: Control
 var need_bars := []
 var care_row: Control
@@ -29,6 +31,7 @@ var gift: Node3D
 var stroking := false
 var stroke_n := 0.0
 var stroke_total := 0.0
+var _petted := false
 var spot := ""                      # chin head back belly
 var purr_t := 0.0
 var shy := 0.0
@@ -44,20 +47,26 @@ var eye_to := Vector3(0, 1.02, 0)
 var eye_fov := 42.0
 
 func setup() -> void:
-	room = Room.new().build(State.s.room)
+	back_z = -Room.D / 2
+	room = Room.new().build(State.here())
 	add_child(room)
 	room.set_meta("extra", [])
 	Pet.wide = clampf(2.7 * size().x / size().y - 0.4, 0.7, 1.35)
 	_bowls()
 	if State.today() % 3 == 0 and State.now() - int(State.cat().born) > 86400: _box()
-	for i in State.s.cats.size():
-		var p := Pet.make(State.s.cats[i], room, fx)
+	if State.has_cat(): State.cat().at = State.s.where          # the active cat is always with you
+	for c in State.s.cats.filter(func(q): return q.get("at", "room") == State.s.where):
+		var i := pets.size()
+		var p := Pet.make(c, room, fx)
 		add_child(p)
 		pets.append(p)
 		p.position = p.edge_near(Vector3([0.0, -Pet.wide, Pet.wide][i % 3], 0, [0.75, 0.0, 0.0][i % 3]))
-	me = pets[clampi(int(State.s.active), 0, pets.size() - 1)]
+		if is_same(c, State.cat()): me = p
 	for p in pets: if State.asleep_hours(int(p.c.kind)) and not p.c.grump: p.go_sleep()
 	_hud()
+	fun = load("res://src/v3/fun.gd").new()
+	add_child(fun)
+	fun.begin(self)
 	State.bond_up.connect(_bond_up)
 	State.stamped.connect(_stamped)
 	greet()
@@ -72,6 +81,7 @@ func setup() -> void:
 	Sfx.rain(w == 2 or w == 5)
 	_grown.call_deferred()
 func leave() -> void:
+	Main.me.top.visible = true                        # left while a picture was being taken
 	Sfx.rain(false)
 	Sfx.purr(false)
 
@@ -139,6 +149,7 @@ func _bowl(id: String, wish: Array) -> Node3D:
 		n.position = wish[0]
 		n.set_meta("stand", wish[0] + Vector3(-need, 0, 0))
 		n.set_meta("yaw", PI / 2)
+	n.position.y = room.floor_y(n.position.x, n.position.z)          # on the rug, not in it
 	extra(n)
 	return n
 func _bowls() -> void:
@@ -153,7 +164,7 @@ func clear_dish(n: Node3D) -> void:
 	for x in n.get_node("in").get_children(): x.queue_free()
 func serve(n: Node3D, thing: Node3D) -> void: n.get_node("in").add_child(thing)
 var toast_y: float:                     # messages stay clear of the hint and its bar
-	get: return 400.0 if mode != "" else 250.0
+	get: return 400.0 if mode != "" else 356.0
 func _box() -> void:
 	var p := free_floor([Vector3(-1.1, 0, 0.35), Vector3(1.1, 0, 0.3), Vector3(-0.9, 0, 0.9), Vector3(0.9, 0, -0.2), Vector3(-0.4, 0, -0.3), Vector3(0.3, 0, 0.2)], 0.72)
 	if Pet.raw_gap(Vector2(p.x, p.z)) < 0.66: return
@@ -186,6 +197,7 @@ func _hud() -> void:
 	stamp_btn.pressed.connect(stamp_card)
 	hud.add_child(stamp_btn)
 	_stamps()
+	RoomsBar.add(self, func(): return mode == "" and not stroking).reparent(hud)
 	var care := []
 	need_bars.clear()
 	for k in [["ic_food", 0, food], ["ic_water", 1, water], ["ic_play", 3, play], ["ic_bath", 5, bath], ["ic_sleep", 2, sleep_now], ["ic_treat", -1, treat]]:
@@ -278,7 +290,9 @@ func profile() -> void:
 		var r := []
 		for i in State.s.cats.size(): r.append(UI.pic("cat_%d" % int(State.s.cats[i].kind), func() -> void:
 			Main.me.close_sheet()
-			choose(pets[i]), UI.PINK if pets[i] == me else UI.PAPER, 150))
+			for q in pets: if is_same(q.c, State.s.cats[i]): return choose(q)
+			State.s.active = i                               # in another room: go and see
+			RoomsBar.travel(State.s.cats[i].at), UI.PINK if is_same(State.s.cats[i], me.c) else UI.PAPER, 150))
 		col.add_child(UI.row(r))
 	if State.s.cats.size() < State.max_cats(): col.add_child(UI.button("Call another comet", func(): Main.me.go("hatch", "more"), UI.GOLD, 42, "ic_star"))
 	col.add_child(UI.row([UI.button("Diary", func() -> void:
@@ -297,7 +311,7 @@ func meter(v: float, c: Color) -> ProgressBar:
 
 func choose(p: Pet) -> void:
 	me = p
-	State.s.active = pets.find(p)
+	for i in State.s.cats.size(): if is_same(State.s.cats[i], p.c): State.s.active = i
 	State.touch()
 	name_btn.text = p.c.name
 	name_btn.icon = UI.icon("cat_%d" % int(p.c.kind))
@@ -349,7 +363,7 @@ func photo() -> void:
 	if _posing: return
 	_posing = true
 	for p in pets:                                   # everyone who is awake strikes a pose
-		if p.sleeping() or p.c.grump or not p._hop.is_empty(): continue
+		if p.lock != "" or p.sleeping() or p.c.grump or not p._hop.is_empty(): continue
 		if p.moving: p.stop()
 		var how: Array = State.photo_pose(p.c)
 		if p.seat.is_empty(): p.turn_to = clampf(atan2(cam.global_position.x - p.position.x, cam.global_position.z - p.position.z), -0.7, 0.7)
@@ -362,14 +376,21 @@ func photo() -> void:
 	Sfx.buzz(50)
 	var im := await picture()
 	State.remember("photo", "%s at home" % me.c.name, me.c, im)
-	Main.me.toast("Kept in the diary", "polaroid")
+	var done := func() -> int: return Prompts.today().filter(func(p): return p.done).size()
+	var before: int = done.call()
+	State.note("photo", Prompts.look(pets.filter(func(p): return cam.is_position_in_frustum(p.a.head_pos())).map(func(p): return [p.c, p.sleeping()])))
+	var won: int = done.call() - before
+	if won: Main.me.toast("Photo idea! +%d coins" % (won * Prompts.COINS), "ic_coin", 2.4)
+	else: Main.me.toast("Kept in the diary", "polaroid")
 static func when(t: int) -> String:
 	var d := State.today() - t / 86400
 	return "Today" if d <= 0 else "Yesterday" if d == 1 else "%d days ago" % d
 func diary(page := 0) -> void:
-	var col := Main.me.sheet("%s's diary" % me.c.name if State.s.cats.size() == 1 else "Cat diary")
+	var col := Main.me.sheet("")
+	col.add_child(load("res://src/v3/badge_view.gd").tabs(0, self))
 	var E: Array = State.s.diary.duplicate()
 	E.reverse()
+	page = clampi(page, 0, maxi(0, (E.size() - 1) / 8))      # the last picture of a page may be gone
 	var list := UI.column([], 18)
 	list.custom_minimum_size.x = 800
 	if E.is_empty(): list.add_child(UI.label("Nothing yet. It fills up by itself.", 40))
@@ -384,10 +405,11 @@ func diary(page := 0) -> void:
 		if pic.texture:
 			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			pic.custom_minimum_size = Vector2(270, 270)
+			if e.has("frame"): pic.custom_minimum_size = Vector2(270, 333)      # decorated: it has its own frame
 			var card := PanelContainer.new()                 # a print with a white edge
 			var st := UI.box(Color.WHITE, 8, 5, 26, 14, 14)
 			st.border_width_bottom = 5
-			card.add_theme_stylebox_override("panel", st)
+			card.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if e.has("frame") else st)
 			card.add_child(pic)
 			var bin := UI.button("", func() -> void: Main.me.ask("Remove this picture?", "It leaves the diary for good.", "Remove", func() -> void:
 				State.forget(e)
@@ -459,19 +481,26 @@ func _bond_up(c: Dictionary, l: int) -> void:
 	for p in pets: if p.c == c: fx.burst(p.top(), ["ic_love"], 12, 1.8, 0.6, 0.24, 1.3)
 	if l == 10: State.add_coins(100)
 ## A birthday of sorts: kitten to teen, teen to grown cat.
+## The card never covers a scene, a trick lesson, a visitor or a toy: every wait is followed by a fresh look, and it starts over if you began something.
+func _party_ok(p: Pet) -> bool:
+	return mode == "" and lights and not Main.me.busy and Main.me.dialogs.get_child_count() == 0 and not hold and not stroking and p.lock == "" \
+		and not (fun and (fun.busy or fun.events.now != "" or fun.toys.held or fun.toys.hunters.size()))
 func _grown() -> void:
 	for p in pets:
 		var c := p.c
 		var st := State.stage_of(c)
 		if st <= int(c.get("seen_grown", 0)): continue
 		await get_tree().create_timer(0.8).timeout
-		while is_inside_tree() and (mode != "" or Main.me.dialogs.get_child_count() > 0): await get_tree().create_timer(0.5).timeout   # the party waits
+		while is_inside_tree() and is_instance_valid(p) and not _party_ok(p): await get_tree().create_timer(0.5).timeout   # the party waits
 		if not is_inside_tree() or not is_instance_valid(p): return
 		if not p.seat.is_empty() or p.sleeping(): 
 			p.snooze = false
 			p.walk_to(Vector3(0, 0, 0.9))
 			await get_tree().create_timer(2.5).timeout
 			if not is_inside_tree(): return
+			if not is_instance_valid(p) or not _party_ok(p):
+				_grown()
+				return
 		choose(p)
 		p.stop()
 		p.turn_to = 0.0
@@ -480,7 +509,14 @@ func _grown() -> void:
 		for i in 3: fx.burst(p.top() + Vector3(randf_range(-0.8, 0.8), 0.3, 0), ["ball:pink", "ball:yellow", "ball:sky", "ball:mint", "ic_star"], 18, 2.4, 2.4, 0.12, 1.6)
 		await get_tree().create_timer(0.7).timeout
 		if not is_inside_tree(): return
+		if not is_instance_valid(p) or not _party_ok(p):
+			_grown()
+			return
 		var im := await picture()
+		if not is_inside_tree(): return
+		if not is_instance_valid(p) or not _party_ok(p):    # you began something while the picture was taken
+			_grown()
+			return
 		State.remember("grow", "%s is %s now" % [c.name, ["a kitten", "a teen", "all grown up"][st]], c, im)
 		c.seen_grown = st                               # only now: leaving early never loses the party
 		State.add_coins(50)
@@ -535,7 +571,7 @@ static func roll_gift(better := false) -> Array:            # [text, icon, id, h
 		var pool := []
 		for id in Data.items:
 			var it: Dictionary = Data.items[id]
-			if it.price <= 0 or it.price > lim or (big and it.price < 110) or State.have(id) >= (90 if it.cat == "food" else 1): continue
+			if it.price <= 0 or it.get("only", "") != "" or id in Data.pending or it.price > lim or (big and it.price < 110) or State.have(id) >= (90 if it.cat == "food" else 1): continue
 			if not big and not (it.cat in ["trinket", "plant", "food", "neck", "toy"]): continue
 			pool.append(id)
 		if pool.size():
@@ -567,13 +603,11 @@ func start(m: String, t: String) -> bool:
 		Main.me.toast("Grumpy! Try a fish cracker", "ic_treat")
 		return false
 	if not lights: sleep_now()
+	fun.hands_off()                                    # toys and visitors let go of the cats first
 	mode = m
 	for c in Main.me.toast_box.get_children(): if c is Control: c.position.y = maxf(c.position.y, toast_y + UI.safe().y)
 	stroking = false
-	me.auto = false
-	me.part()
-	me.hush()
-	me.snooze = false
+	me.seize("scene")
 	if not me.seat.is_empty(): me.leave_bed()
 	elif me._hop.is_empty():
 		me.stop()
@@ -589,7 +623,7 @@ func start(m: String, t: String) -> bool:
 	return true
 var _boxed := false
 func play_scene(n: String, set_ := {}) -> void:
-	act = load("res://src/life/%s.gd" % n).new()
+	act = load(n if n.begins_with("res://") else "res://src/life/%s.gd" % n).new()
 	act.h = self
 	act.me = me
 	for k in set_: act.set(k, set_[k])
@@ -606,10 +640,14 @@ func play_scene(n: String, set_ := {}) -> void:
 func make_way(p: Vector3, r: float) -> void:
 	for q in pets:
 		if q == me: continue
-		q.auto = false
-		q.part()
+		if q.lock != "" and q.lock != "watch": continue
+		if q.sleeping() or not q.seat.is_empty():             # asleep or up on something: stays, but no ideas now
+			q.part()
+			q.lock = "watch"
+			q.auto = false
+		else: q.seize("watch")
 		if not q.seat.is_empty() and Vector2(q.position.x - p.x, q.position.z - p.z).length() > r * 0.6: continue
-		if Vector2(q.position.x - p.x, q.position.z - p.z).length() > r and not q.moving: continue
+		if Vector2(q.position.x - p.x, q.position.z - p.z).length() > r: continue
 		var best := q.position
 		var bd := -1.0
 		for i in 60:
@@ -648,9 +686,7 @@ func stop_mode() -> void:
 		ui.get_node("leave").name = "gone"
 		ui.get_node("gone").queue_free()
 	for q in pets:
-		q.auto = true
-		q.think_t = 1.5 + randf() * 3.0
-		q.a.look_at_point = Vector3.INF
+		if q.lock in ["scene", "watch", ""]: q.let_go(1.5 + randf() * 3.0)
 	me.think_t = 3
 	me.a.speed = 1.0
 	me.a.set_dirt(0)
@@ -659,7 +695,7 @@ func stop_mode() -> void:
 		me.a.air_k = -1.0
 		me.a.play("sit")
 	if not me.seat.is_empty() and not is_instance_valid(me.seat.get("node")): me.seat = {}
-	if me.seat.is_empty() and me._hop.is_empty() and me.position.y > 0.05: me.hop_to(me.edge_near(me.position))
+	if me.seat.is_empty() and me._hop.is_empty() and me.position.y > 0.12: me.hop_to(me.edge_near(me.position))
 	State.touch()
 ## How this cat, in these clothes, says thank you.
 func cheer(p: Pet, big: bool) -> Array:
@@ -700,7 +736,7 @@ func shelf(ids: Array, cb: Callable) -> void:
 			tray.queue_free()
 			tray = null
 			cb.call(id), UI.PINK if known else UI.PAPER, 190, "", "×%d" % n if n > 1 else "")
-		v.add_child(UI.label(Data.item_name(id), 28, Color.WHITE, 10))
+		v.add_child(UI.label("Tricks" if id == "ic_trick" else Data.item_name(id), 28, Color.WHITE, 10))
 		r.append(v)
 	var sc := ScrollContainer.new()
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -724,13 +760,17 @@ func water() -> void:
 		play_scene("feeding", {"id": "water"})
 func play() -> void:
 	if not start("play", "Pick a toy"): return
-	shelf(Data.by_cat.toy.filter(func(i): return State.have(i)), func(id): play_scene("playing", {"id": id}))
+	shelf(["ic_trick"] + Data.by_cat.toy.filter(func(i): return State.have(i)), func(id) -> void:
+		if id == "ic_trick": play_scene("res://src/v3/trick_scene.gd")
+		else: play_scene("playing", {"id": id}))
 func bath() -> void:
 	if start("bath", ""): play_scene("bathing")
 func treat() -> void:
 	if mode != "": return
 	if State.have("treat_fish") <= 0:
-		if not me.c.grump: return Main.me.toast("No fish crackers left. The shop has some", "ic_treat")
+		if not me.c.grump:
+			Main.me.toast("No fish crackers left. The shop has some", "ic_treat", 2.6)
+			return
 		State.give("treat_fish")
 		Main.me.toast("Found one in a drawer!", "ic_treat")
 	var was: bool = me.c.grump
@@ -740,7 +780,9 @@ func treat() -> void:
 
 func sleep_now() -> void:
 	lights = not lights
+	room.create_tween().tween_property(room, "hush_lamps", 1.0 if lights else 0.30, 0.8)      # lamps become night-lights
 	Sfx.play("move", 0.7)
+	if not lights: State.note("slept")
 	for p in pets:
 		p.lights_off = not lights
 		if not lights:
@@ -801,12 +843,14 @@ func press(i: int, p: Vector2) -> void:
 		if is_instance_valid(act): act.press()
 		return
 	if gift and p.distance_to(cam.unproject_position(gift.global_position + Vector3.UP * 0.25)) < 130: return open_gift()
+	if fun.press(p): return
 	var c := cat_at(p)
 	if c:
 		if c != me and pets.size() > 1: choose(c)
 		stroking = true
 		stroke_n = 0
 		stroke_total = 0
+		_petted = false
 		shy = 0
 		spot = part_at(p)
 		me.a.look_at_point = Vector3.INF
@@ -825,6 +869,7 @@ func drag(i: int, p: Vector2, rel: Vector2) -> void:
 		if is_instance_valid(act): act.drag(rel)
 		return
 	if stroking: _stroke(rel)
+	elif fun.drag(p): return
 	else:
 		var v := Vector2(-rel.x * 0.0019, rel.y * 0.0011)
 		orbit += v
@@ -835,12 +880,37 @@ func release(i: int, p: Vector2) -> void:
 	if mode != "":
 		if is_instance_valid(act): act.release()
 		return
+	if fun.release(): return
 	if stroking and stroke_n < 40 and stroke_total < 40: poke()
 	elif not stroking and moved < 24: _tap(p)
 	stroking = false
 ## A tap on the room: the cat goes and uses the thing you pointed at.
 func _tap(p: Vector2) -> void:
-	if me.c.grump or not me.auto or me.moving or not me._hop.is_empty(): return
+	var lamp := room.lamp_at(p, cam)
+	if lamp: return room.toggle_lamp(lamp)
+	var hit := _thing_at(p)
+	if hit and hit in room.things and hit.get_meta("id") == "polybius":          # the arcade cabinet is the door to the mini games
+		Sfx.play("ok")
+		Sfx.buzz(30)
+		fx.burst(hit.global_position + Vector3(0, 1.3, 0.5), ["ic_star"], 8, 1.4, 1.0, 0.18)
+		Main.me.go("games")
+		return
+	if me.c.grump or not me.auto or me.lock != "" or me.moving or not me._hop.is_empty(): return
+	var wake_ := me.sleeping()
+	if hit == dish or hit == drink:
+		me.say("ic_food" if hit == dish else "ic_water")
+		return
+	if hit and hit.has_meta("inside") or hit and hit in room.things and Room.perch(hit.get_meta("id")).size():
+		me.snooze = false
+		me.climb_up(hit)
+		return
+	if hit and hit in room.things and Data.items[hit.get_meta("id")].cat == "bed" and not wake_: return me.go_sleep()
+	var wp := on_plane(p, Plane(Vector3.BACK, -Room.D / 2))
+	if Room.WIN.has_point(Vector2(wp.x, wp.y)): return me.to_window()
+	var f := on_plane(p)
+	if hit == null and State.bond_level(me.c) >= 7 and f.z < 1.6 and f.z > -1.2 and absf(f.x) < 2.0 and not wake_: me.walk_to(me.edge_near(f))
+## The thing under the finger, the nearest one first.
+func _thing_at(p: Vector2) -> Node3D:
 	var hit: Node3D = null
 	var bd := 1e9
 	for n in room.things + room.get_meta("extra"):
@@ -856,19 +926,7 @@ func _tap(p: Vector2) -> void:
 			if d < bd:
 				bd = d
 				hit = n
-	var wake_ := me.sleeping()
-	if hit == dish or hit == drink:
-		me.say("ic_food" if hit == dish else "ic_water")
-		return
-	if hit and hit.has_meta("inside") or hit and hit in room.things and Room.perch(hit.get_meta("id")).size():
-		me.snooze = false
-		me.climb_up(hit)
-		return
-	if hit and hit in room.things and Data.items[hit.get_meta("id")].cat == "bed" and not wake_: return me.go_sleep()
-	var wp := on_plane(p, Plane(Vector3.BACK, -Room.D / 2))
-	if Room.WIN.has_point(Vector2(wp.x, wp.y)): return me.to_window()
-	var f := on_plane(p)
-	if hit == null and State.bond_level(me.c) >= 7 and f.z < 1.6 and f.z > -1.2 and absf(f.x) < 2.0 and not wake_: me.walk_to(me.edge_near(f))
+	return hit
 
 func poke() -> void:
 	if me.sleeping():
@@ -919,7 +977,7 @@ func _belly() -> void:
 	Sfx.play("swipe", 1.4, -8)
 	Sfx.buzz(45, 0.7)
 	me.talk("chirp", 1.2)
-	me.say("", 1.6, "Hey!")
+	me.say("ic_angry", 1.6)
 func _stroke(rel: Vector2) -> void:
 	stroke_n += rel.length()
 	stroke_total += rel.length()
@@ -956,9 +1014,12 @@ func _stroke(rel: Vector2) -> void:
 		if State.bond_level(me.c) >= 6 and stroke_total > 3000 and me.seat.is_empty() and me.a.anim != "knead": me.do("knead", "purr_bliss", 6)
 	State.care(4, rel.length() * (0.020 if good else 0.012), me.c)
 	State.pet_bond(me.c, rel.length() * (0.0011 if good else 0.0006))
-	if stroke_total > 900: State.stamp("cuddle")
+	if stroke_total > 900 and not _petted:      # once for every good long stroke
+		_petted = true
+		State.stamp("cuddle")
+		State.note("petted")
 	if good and stroke_total > 1200 and State.discover(me.c, "spot", spot):
-		me.say("ic_love", 2.8, "Right there!")
+		me.say("ic_love+ic_star", 2.8)
 		Main.me.toast("%s's favourite spot!" % me.c.name, "ic_love", 2.4)
 	turns += int(rel.length())
 	if turns > (420 if good else 700):
@@ -1004,8 +1065,9 @@ func tick(dt: float) -> void:
 		var b := fmod(time, 2.6)
 		gift.rotation.z = sin(b * 40) * 0.05 if b < 0.35 else 0.0
 	if mode == "" and not stroking:
-		if hold and State.bond_level(me.c) >= 3 or hold and me.a.anim == "sit": me.a.look_at_point = cam.project_position(finger, 4.5)
-		elif me.mate == null: me.a.look_at_point = cam.global_position if me.a.anim == "sit" and fmod(time, 9.0) > 5.0 else Vector3.INF
+		if hold and State.bond_level(me.c) >= 3 or hold and me.a.anim == "sit": me.gaze(cam.project_position(finger, 4.5))
+		elif me.mate == null: me.gaze(cam.global_position if me.a.anim == "sit" and fmod(time, 9.0) > 5.0 else Vector3.INF)
+	fun.tick(dt)
 	care_dot.visible = need_bars.any(func(b): return float(me.c.need[b[0]]) < 28.0) and not care_row.visible
 	for b in need_bars:
 		var v: float = me.c.need[b[0]]
@@ -1035,7 +1097,7 @@ func _thunder() -> void:
 	Sfx.play("thunder")
 	if mode != "": return
 	for p in pets:
-		if p.a.anim == "scared" or p.c.grump or not p.seat.is_empty() or not p._hop.is_empty(): continue
+		if p.lock != "" or p.a.anim == "scared" or p.c.grump or not p.seat.is_empty() or not p._hop.is_empty(): continue
 		p.part()
 		p.stop()
 		p.do("scared", "shy_hiding", 6)

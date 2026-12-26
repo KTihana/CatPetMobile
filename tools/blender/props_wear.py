@@ -125,6 +125,25 @@ def ringpts(f, y0, k, n=61, r1=2.4):
     """Points round the head where the slanted plane meets a shell."""
     t = np.linspace(0, 2 * math.pi, n); o = np.zeros((n, 3)); o[:, 1] = y0; d = np.stack([np.sin(t), k * np.cos(t), np.cos(t)], 1); return _cast(f, o, d, .2, r1)
 def softrims(s, f, col, r=.045): earrims(s, f, col, r)
+def slotrims(s, f, col, r=.030):
+    """A rolled edge along the narrowing ear openings that earslot cuts. f: the whole outer shape of the hat."""
+    L = STAGES['teen']['ear'] / STAGES['teen']['head']; us = np.linspace(-.28, L * 1.0, 260); th = np.linspace(0, 2 * math.pi, 97)[:-1]
+    for i, (b, U, A, T) in enumerate(earholes()):
+        k = np.clip(1 - np.maximum(us, 0) / (L * 1.12), .02, 1); P = b + np.cos(th)[:, None, None] * (.53 * k)[None, :, None] * A + np.sin(th)[:, None, None] * (.26 * k + .03)[None, :, None] * T + us[None, :, None] * U
+        ins = f(P.reshape(-1, 3).astype(F)).reshape(P.shape[:2]) < 0; j = np.where(ins.any(1), ins.shape[1] - 1 - ins[:, ::-1].argmax(1), 0); Q = P[np.arange(len(th)), j]
+        for _ in range(4): Q = (np.roll(Q, 1, 0) + 2 * Q + np.roll(Q, -1, 0)) / 4
+        s.sheet(tube(np.concatenate([Q, Q[:1]]), r, 8), .010, col, 'ear%d' % i, wrap=True)
+def onfur(c, U, A, T, r):
+    """Moves c along T until a flat thing of size r lies on the front of the ear."""
+    f = lambda p: np.minimum(_ears(p), _head(p, 0, tufts=False)); t = np.linspace(-.7, .7, 281); o = []
+    for a, u in ((0, 0), (.6, 0), (-.6, 0), (0, .6), (0, -.6)):
+        d = f((c + A * a * r + U * u * r + T * t[:, None]).astype(F)) < 0
+        if d.any(): o.append(t[d].max())
+    return c + T * (.5 * max(o) + .5 * float(np.mean(o)))
+def earedge(b, U, E, T, u):
+    """The outer edge of an ear at height u: the point on it, and how far the ear reaches back and forth just inside."""
+    a = np.linspace(0, 1.0, 201); t = np.linspace(-.5, .5, 101); P = b + U * u + E * a[:, None, None] + T * t[None, :, None]; d = _ears(P.reshape(-1, 3).astype(F)).reshape(201, 101) < 0; i = np.flatnonzero(d.any(1)).max(); m = t[d[max(i - 10, 0)]]
+    return b + U * u + E * a[i] + T * (m.min() + m.max()) / 2, (m.max() - m.min()) / 2
 def fluff(p, d, a=.022, q=16): return d - a * np.sin(p[..., 0] * q + 2 * np.sin(p[..., 1] * q * .7)) * np.sin(p[..., 1] * q + 1.3) * np.sin(p[..., 2] * q + .7)
 def knitpaint(cell=.075, dark=.62):
     def g(P, N, c):
@@ -138,7 +157,7 @@ def santa():
     s = Prop('santa', .0405, 1024, .9, .05); red = 'd42a36'
     path = curve([(0, .78, -.05), (.02, 1.18, -.10), (.16, 1.52, -.16), (.44, 1.72, -.18), (.74, 1.66, -.12), (.94, 1.42, -.04)], 19); rad = np.interp(np.linspace(0, 1, 19), [0, .3, .6, 1], [.72, .47, .27, .115])
     fold = lambda P, N, c: mixc(c, hx('9c1826'), .55 * ss(.80, .97, np.sin(P[:, 1] * 17 + P[:, 0] * 9 + 2 * np.sin(P[:, 2] * 4))) * (P[:, 1] > 1.0))
-    f = hatshell(s, red, .085, .40, -.10, fn=fold, holes='slot', extra=lambda p, d: smin(d, chain(p, path, rad, .10), .22))
+    f = hatshell(s, red, .085, .40, -.10, fn=fold, holes='slot', extra=lambda p, d: smin(d, chain(p, path, rad, .10), .22)); slotrims(s, lambda p: smin(f(p), chain(p, path, rad, .10), .22), 'a81f2b')
     R = ringpts(f, .42, -.10); s.part('trim', lambda p: fluff(p, chain(p, R[::3], [.125] * 21, .02)), 'fbf6ee', k=.02, hard=False, flow=(0, 1, .4), fn=lambda P, N, c: mixc(c, hx('cfd3e6'), .55 * ss(.6, .95, np.sin(P[:, 0] * 31 + 3 * np.sin(P[:, 1] * 27)) * np.sin(P[:, 2] * 29 + P[:, 1] * 11))))
     s.part('pom', lambda p: fluff(p, ellipsoid(p, tuple(path[-1] + [.03, -.10, .02]), (.205, .205, .205)), .03, 19), 'fbf6ee', k=.01, hard=False, fn=lambda P, N, c: mixc(c, hx('cfd3e6'), .5 * (np.sin(P[:, 0] * 37) * np.sin(P[:, 1] * 41) > .5)))
     return s
@@ -148,7 +167,7 @@ def _beanie(id, col, cuff, y0, slouch, tag):
     f = hatshell(s, col, .080, y0, -.10, fn=knitpaint(), extra=ex)
     R = ringpts(f, y0 + .03, -.10); G = np.zeros((61, 7, 3)); up = np.array([0, 1, 0])
     for j, h in enumerate(np.linspace(-.13, .13, 7)): q = R + up * h; n = q * [1, 0, 1]; n /= np.linalg.norm(n, axis=1)[:, None]; G[:, j] = q + n * (.055 + .030 * math.cos(h / .13 * 1.4))
-    s.sheet(G, .060, cuff, 'cuff', fn=lambda P, N, c, st: c * (1 - .45 * ss(.55, .95, np.abs(np.mod(st[:, 0] * 52, 1) - .5) * 2))[:, None], wrap=False); softrims(s, f, cuff, .050)
+    s.sheet(G, .060, cuff, 'cuff', fn=lambda P, N, c, st: c * (1 - .45 * ss(.55, .95, np.abs(np.mod(st[:, 0] * 52, 1) - .5) * 2))[:, None], wrap=False); softrims(s, lambda p: ex(p, f(p)), cuff, .050)
     if tag: q = R[0]; s.loft(rrect(.115, .075, .015, 2), bev(.014, .006), tag, tuple(q + [0, .0, .125]), rx(-.10), 'tag', fn=lambda P, N, c: mixc(c, INK, star2_(P[:, 0], P[:, 1], .055)))
     return s
 def star2_(u, v_, r, n=5, k=.42, e=.06): an = np.arctan2(u, v_); rr = np.hypot(u, v_); m = np.pi / n; q = np.abs(np.mod(an, 2 * m) - m) / m; return ss(1 + e, 1 - e, rr / (r * (k + (1 - k) * q ** 1.6) + 1e-9))
@@ -159,10 +178,11 @@ def beanie_black(): return _beanie('beanie_black', '2c2833', '3a3543', .46, True
 @prop
 def beret():
     s = Prop('beret', .042, 1024, .9, .05); f0 = lambda p: _head(p, .055, tufts=False); R_ = rz(-.16) @ rx(-.10)
-    def top(p): d = ellipsoid(p, (.10, .98, -.10), (1.02, .27, .96), R_); return d
+    def top(p): d = ellipsoid(p, (.08, .92, -.10), (1.03, .32, .98), R_); return d
     s.part('felt', top, 'f0b4c0', hard=False, fn=lambda P, N, c: mixc(c, hx('d98a9c'), .5 * ss(.86, .98, np.sin(np.arctan2(P[:, 0] - .1, P[:, 2] + .1) * 9)) * ss(.2, .8, np.hypot(P[:, 0] - .1, P[:, 2] + .1))), flow=lambda P, N: np.stack([P[:, 2], 0 * P[:, 0], -P[:, 0]], 1))
-    s.part('neckb', lambda p: smax(smax(_head(p, .085, tufts=False), -tilt(p, .60, -.08), .03), p[..., 1] - 1.0, .03), 'd98a9c', k=.05, hard=False); s.cut(earcut, .03); s.cut(lambda p: _head(p, .015, tufts=False), .02)
-    s.part('stalk', lambda p: capsule(p, (.10, 1.18, -.12), (.13, 1.34, -.15), .035, .025), 'd98a9c', hard=False, fine=.022)
+    s.part('neckb', lambda p: smax(smax(_head(p, .085, tufts=False), -tilt(p, .60, -.08), .03), p[..., 1] - 1.0, .03), 'd98a9c', k=.09, hard=False); s.cut(earcut, .03); s.cut(lambda p: _head(p, .015, tufts=False), .02)
+    s.sheet(tube(ringpts(lambda p: _head(p, .060, tufts=False), .60, -.08), .050, 8), .012, 'c97a90', 'roll', wrap=True)                  # a rolled edge that sits on the fur
+    s.part('stalk', lambda p: capsule(p, (.08, 1.17, -.12), (.11, 1.34, -.15), .035, .025), 'd98a9c', hard=False, fine=.022)
     satinbow(s, (.62, .86, .66), .24, 'fff3e6', 'e8cdb8', ry(.65) @ rz(-.25)); return s
 def satinbow(s, c, w, col, dark, R=None, tails=True, fine=.022, name='bow'):
     """Two loops, a knot and two tails; w is the half width."""
@@ -180,6 +200,7 @@ def cap():
     def shape(p): d = np.minimum(_head(p, .085, tufts=False), 9); return smin(d, ellipsoid(p, (0, .74, -.02), (.90, .36, .84)), .18)
     s.part('crown', lambda p: smax(shape(p), -tilt(p, .46, .02), .03), a, fn=pan, hard=False); s.cut(earcut, .03); s.cut(lambda p: _head(p, .015, tufts=False), .02)
     s.cut(lambda p: ellipsoid(p, (0, .52, 1.0), (.34, .27, .5)), .02)                                                         # the gap above the strap, worn at the front
+    s.sheet(tube(ringpts(lambda p: shape(p) + .02, .47, .02), .030, 8), .010, '263040', 'hem', wrap=True)
     R = ringpts(shape, .50, .02); fr = R[np.abs(np.arctan2(R[:, 0], R[:, 2])) < .55]; fr = fr[np.argsort(fr[:, 0])]; s.sheet(tube(fr + [0, .01, .0], .050, 8), .012, b, 'strap', wrap=True)
     m, n = 25, 9; G = np.zeros((m, n, 3))
     for i in range(m):
@@ -220,8 +241,8 @@ def onears(sides=(1, -1), up=.36, fr=.30, out=.0):
 @prop
 def clips_star():
     s = Prop('clips_star', .030, 512, .8, .02); fr = lambda U, T: np.stack([np.cross(U, T), U, T], 1)
-    for x, c, U, A, T in onears(up=.12, fr=.33, out=.25): s.loft(star(5, .175, .088), bev(.030, .020), 'c9d6ff', tuple(c), fr(U, T), 'st', gloss=.9, fn=lambda P, N, q: mixc(mixc(q, hx('ff9fdc'), ss(-.10, .12, P[:, 0] + P[:, 1])), hx('ffffff'), .8 * ss(.012, .006, np.abs(P[:, 0] - .3 * P[:, 1] + .03))))
-    for x, c, U, A, T in onears((1,), up=.42, fr=.30, out=.10): s.loft(star(4, .12, .040), bev(.024, .014), 'fff0a8', tuple(c), fr(U, T), 'st2', gloss=.9)
+    for x, c, U, A, T in onears(up=.14, fr=0, out=.22): s.loft(star(5, .175, .088), bev(.030, .020), 'c9d6ff', tuple(onfur(c, U, A, T, .175)), fr(U, T), 'st', gloss=.9, fn=lambda P, N, q: mixc(mixc(q, hx('ff9fdc'), ss(-.10, .12, P[:, 0] + P[:, 1])), hx('ffffff'), .8 * ss(.012, .006, np.abs(P[:, 0] - .3 * P[:, 1] + .03))))
+    for x, c, U, A, T in onears((1,), up=.46, fr=0, out=.06): s.loft(star(4, .13, .048), bev(.026, .014), 'fff0a8', tuple(onfur(c, U, A, T, .13)), fr(U, T), 'st2', gloss=.9)
     return s
 @prop
 def ear_cuffs():
@@ -230,17 +251,17 @@ def ear_cuffs():
     for i, (b, U, A, T) in enumerate(earholes()):
         x = 1 if b[0] > 0 else -1; E = A * (1 if A[0] * x > 0 else -1); L = STAGES['teen']['ear'] / STAGES['teen']['head']
         for j, k in enumerate((.36, .50) if x > 0 else (.66,)):                                              # hoops that wrap the outer edge
-            c = b + U * L * k + E * .50 * (1 - k * .92) + T * .02; ax = U * .93 - E * .37; ax /= np.linalg.norm(ax); u, w = np.cross(ax, T), T; u /= np.linalg.norm(u); w = np.cross(u, ax); t = np.linspace(0, 2 * math.pi, 33); P = c + np.outer(np.cos(t) * .105, u) + np.outer(np.sin(t) * .135, w); s.sheet(tube(P, .030, 8), .008, sv, 'cuff%d%d' % (i, j), wrap=True, gloss=.95)
+            c, th_ = earedge(b, U, E, T, L * k); c = c - E * .030; ax = U * .93 - E * .37; ax /= np.linalg.norm(ax); u, w = np.cross(ax, T), T; u /= np.linalg.norm(u); w = np.cross(u, ax); t = np.linspace(0, 2 * math.pi, 33); P = c + np.outer(np.cos(t) * .062, u) + np.outer(np.sin(t) * (th_ + .030), w); s.sheet(tube(P, .022, 8), .008, sv, 'cuff%d%d' % (i, j), wrap=True, gloss=.95)
         if x < 0:
             S = STAGES['teen']; ear = lambda p: C.ear((p[:, [2, 0, 1]] * S['head']).astype(F), S, np.zeros(3), -1, 'std')[0]
-            c = b + U * L * .36 + E * .50 * (1 - .36 * .92); ax = E * .96 + U * .28; v = U * .96 - E * .28                       # it lies across the edge, the clasp outside
+            z_ = .62; c = earedge(b, U, E, T, L * .34)[0] - E * .15; ax = E * .96 + U * .28; v = U * .96 - E * .28                       # it lies across the edge, the clasp outside
             def top(q, w=.45): t = np.linspace(-w, w, 181); d = ear(q + T * t[:, None]); return t[d < 0].max() if (d < 0).any() else -w
-            e = np.linspace(-.26, .34, 25); tilt = np.linspace(0, -.16, 25); lift = max(top(c + ax * a_ + v * .07) - i_ for a_, i_ in zip(e, tilt)) + .022      # rests on the front of the ear
-            q = lambda a_, b_, z=0.: c + ax * a_ + v * b_ + T * (lift + np.interp(a_, e, tilt) + z)
-            s.sheet(tube(curve([q(.32, .07), q(.15, .078), q(-.05, .078), q(-.20, .072), q(-.29, .0), q(-.20, -.07), q(-.08, -.078, -.07), q(.06, -.078, -.12), q(.20, -.074, -.06), q(.32, -.06)], 41), .023, 8), .006, sv, 'pin', wrap=True, gloss=.95)      # back bar in front, needle through the ear
-            R = np.stack([ax, v, np.cross(ax, v)], 1); h = q(.33, .0); s.part('head', lambda p, h=h, R=R: box((p - h.astype(F)) @ R.astype(F), (0, 0, 0), (.055, .105, .034), .022), sv, gloss=.95, hard=False, fine=.014)
+            e = np.linspace(-.26, .34, 25) * z_; tilt = np.linspace(0, -.16, 25) * z_; lift = max(top(c + ax * a_ + v * .07 * z_) - i_ for a_, i_ in zip(e, tilt)) + .022      # rests on the front of the ear
+            q = lambda a_, b_, z=0.: c + ax * a_ * z_ + v * b_ * z_ + T * (lift + np.interp(a_ * z_, e, tilt) + z)
+            s.sheet(tube(curve([q(.32, .07), q(.15, .078), q(-.05, .078), q(-.20, .072), q(-.29, .0), q(-.20, -.07), q(-.08, -.078, -.07), q(.06, -.078, -.12), q(.20, -.074, -.06), q(.32, -.06)], 41), .017, 8), .006, sv, 'pin', wrap=True, gloss=.95)      # back bar in front, needle through the ear
+            R = np.stack([ax, v, np.cross(ax, v)], 1); h = q(.33, .0); s.part('head', lambda p, h=h, R=R: box((p - h.astype(F)) @ R.astype(F), (0, 0, 0), (.036, .066, .024), .015), sv, gloss=.95, hard=False, fine=.014)
         else:
-            c = b + U * .16 + T * .285; s.loft(star(4, .085, .030), bev(.022, .012), sv, tuple(c), fr(U, T), 'stud', gloss=.95)
+            c = onfur(b + U * .16, U, A, T, .085); s.loft(star(4, .085, .030), bev(.022, .012), sv, tuple(c), fr(U, T), 'stud', gloss=.95)
     return s
 @prop
 def clips_pearl():
@@ -264,7 +285,7 @@ def crown():
 def _phones(id, shell, pad, disc, badge, wire=False):
     s = Prop(id, .042, 1024, .85, .05); s.feature = 9; band = curve([(-1.13, .0, .16), (-1.10, .55, .24), (-.62, 1.03, .34), (0, 1.13, .38), (.62, 1.03, .34), (1.10, .55, .24), (1.13, .0, .16)], 29); G = np.zeros((29, 5, 3))
     s.sheet(tube(band, .055 if not wire else .035, 10), .012, shell, 'band', wrap=True, gloss=.9 if not wire else .4)
-    pd = band[8:21] - np.array([0, .030, 0]); s.sheet(tube(pd, [.05] + [.085] * 11 + [.05], 10), .012, pad, 'pad', wrap=True, fn=lambda P, N, c, st: mixc(c, INK, .5 * ss(.12, .05, np.abs(np.mod(st[:, 1] * 8, 1) - .5))))
+    pd = band[8:21] - np.array([0, .080, 0]); s.sheet(tube(pd, [.06] + [.115] * 11 + [.06], 10), .012, pad, 'pad', wrap=True, fn=lambda P, N, c, st: mixc(c, INK, .5 * ss(.12, .05, np.abs(np.mod(st[:, 1] * 8, 1) - .5))))
     for x in (1, -1):
         s.loft(circ(.375, 40), [(-.09, -.115), (-.03, -.10), (0, -.05), (0, .04), (-.03, .09), (-.10, .115)], shell, (x * 1.205, -.06, .14), ry(x * math.pi / 2), 'cup', gloss=.9 if not wire else .3)
         s.part('cushion%d' % x, lambda p, x=x: torus(p, (x * 1.09, -.06, .14), .26, .105, 0), pad, k=.02, hard=False)
@@ -280,7 +301,7 @@ def phones_retro(): return _phones('phones_retro', '4a4a55', 'e2732f', '2f2b35',
 def facez(x, y, grow=0): f = lambda p: _head(p, grow, tufts=False); x, y = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float)); return _cast(f, np.stack([x, y, 0 * x], 1), np.tile([0, 0, 1.], (len(x), 1)), .1)[:, 2]
 EX, EY = .475, -.045
 def lensframe(x): R = ry(x * .46) @ rx(.04); return R
-def lens(s, out, x, col, frame, gloss=.9, off=.075, th=.022, rim=.034, fn=None, clear=False, y=EY, ex=EX):
+def lens(s, out, x, col, frame, gloss=0, off=.075, th=.022, rim=.034, fn=None, clear=False, y=EY, ex=EX):
     """One glass and its rim. out: outline round 0,0."""
     O = np.array(out, float); R = lensframe(x); z = float(facez(x * ex, y)[0]) + off; c = np.array([x * ex, y, z]); q = O @ R[:, :2].T + c; need = facez(q[:, 0], np.clip(q[:, 1], -.75, .7)) + .035 - q[:, 2]; c = c + [0, 0, max(0, float(np.nanmax(np.where(np.abs(q[:, 0]) < .95, need, -1))))]
     if not clear: s.loft(O, bev(th, .010), col, tuple(c), R, 'lens%d' % x, gloss=gloss, fn=fn)
@@ -299,14 +320,61 @@ def tint_(a, b, streak=True):
     return g
 @prop
 def shades_oval():
-    s = Prop('shades_oval', .03, 512, .8, 0); O = circ(1, 40) * [.315, .185]; C = {x: lens(s, O, x, 'a01828', '2a2430', rim=.024, fn=tint_('d8344a', '5a0c1c'), y=-.11) for x in (1, -1)}
-    for x in (1, -1): c, R = C[x]; arms(s, x, c + R @ [x * .315, .02, 0], '2a2430', .022)
-    bridge(s, C[1][0] + C[1][1] @ [-.312, .03, 0], C[-1][0] + C[-1][1] @ [.312, .03, 0], .05, '2a2430', .022); return s
+    s = Prop('shades_oval', .03, 512, .8, 0); O = circ(1, 40) * [.345, .235]; C = {x: lens(s, O, x, 'a01828', '2a2430', rim=.024, fn=tint_('d8344a', '5a0c1c'), y=-.11) for x in (1, -1)}
+    for x in (1, -1): c, R = C[x]; arms(s, x, c + R @ [x * .345, .02, 0], '2a2430', .022)
+    bridge(s, C[1][0] + C[1][1] @ [-.342, .03, 0], C[-1][0] + C[-1][1] @ [.342, .03, 0], .05, '2a2430', .022); return s
+def wrapz(P, off=.045):
+    """A gently wrapped plane in front of the face, like real sunglasses: depth for points x, y. off: how far it stays off the fur."""
+    x, y = np.asarray(P, float).T; f = facez(np.clip(np.abs(x), 0, .93), np.clip(y, -.8, .75)); best = None
+    for b in np.linspace(.0, .7, 29): a = float((f + b * x * x).max()) + off; g = float((a - b * x * x - f).mean()); best = min(best or (9, 0, 0), (g, a, b))
+    return lambda q: best[1] - best[2] * np.asarray(q, float)[..., 0] ** 2
+def templ(s, a, frame, r=.022):
+    """A thin temple from the corner of the frame, over the cheek, to the foot of the ear."""
+    x = np.sign(a[0]); f = lambda p: _head(p, .028, tufts=False); t = np.linspace(0, 1, 12)[1:]; z = a[2] - .10 + (-.12 - a[2] + .10) * t; y = a[1] + (.40 - a[1]) * t ** 1.4; q = _cast(f, np.stack([0 * z, y, z], 1), np.tile([x, 0, 0.], (11, 1)), .3); q[:, 0] = x * np.maximum(np.abs(q[:, 0]), np.interp(t, [0, .35], [abs(a[0]) * .97, 0])); q = np.concatenate([[a], q]); s.sheet(tube(curve(q[::2].tolist() + [q[-1]], 25), np.interp(np.linspace(0, 1, 25), [0, .15, 1], [r * 1.25, r, r * .9]), 8), .006, frame, 'arm%d' % x, wrap=True, gloss=.7)
 @prop
 def shades_heart():
-    s = Prop('shades_heart', .03, 512, .8, 0); H = np.array(heart(.40, 44))[::-1] + [0, .03]; C = {x: lens(s, H, x, 'f07a9a', 'd9365e', rim=.032, fn=tint_('ffc0d0', 'e8587e')) for x in (1, -1)}
-    for x in (1, -1): c, R = C[x]; arms(s, x, c + R @ [x * .39, .16, 0], 'd9365e')
-    bridge(s, C[1][0] + C[1][1] @ [-.385, .16, 0], C[-1][0] + C[-1][1] @ [.385, .16, 0], .03, 'd9365e'); return s
+    """Slim hearts in one curved front: gold wire, cherry-to-rose glass, two streaks of light."""
+    s = Prop('shades_heart', .03, 768, .85, 0); gold = 'e6a868'; t = np.linspace(0, 2 * math.pi, 73)[:-1]
+    hx_, hy = .55 * np.sin(t) ** 3 + .45 * np.sin(t), (13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t)) / 16; O = np.stack([hx_ * .400, (hy + .13) * .470], 1); O[:, 0] += .05 * O[:, 1]                          # a slight lift at the outer lobes
+    O[:, 1] += .10 * O[:, 0]; ex, ey = .475, -.060; Z = wrapz(np.concatenate([O * k + [ex, ey] for k in (1.06, .8, .5, .2)]))
+    def fn(P, N, c, st): u, v_ = np.abs(P[:, 0]) - ex, P[:, 1] - ey; g = ss(-.36, .30, v_); c = hx('ff9fb6') + (hx('a3123f') - hx('ff9fb6')) * g[:, None]; q = P[:, 0] - np.sign(P[:, 0]) * ex + .62 * v_; c = mixc(c, hx('fff3f4'), .85 * ss(.034, .027, np.abs(q + .115)) + .6 * ss(.013, .008, np.abs(q + .045))); return mixc(c, hx('6d0a2c'), .55 * ss(.92, .99, np.abs(2 * st[:, 1] - 1)))
+    for x in (1, -1):
+        T = np.linspace(.6, 35.4, 40); at = lambda i: np.stack([np.interp(i, np.arange(73), np.r_[O[:, k], O[0, k]]) for k in (0, 1)], 1) * .99; A_, B_ = at(T), at(72 - T); C_ = at(np.array([0.])) + (at(np.array([36.])) - at(np.array([0.]))) * ((T - .6) / 34.8)[:, None]      # ruled from the middle line out to both sides: no pinched centre
+        G = np.stack([A_ + (C_ - A_) * k for k in (0, .12, .35, .68)] + [C_ + (B_ - C_) * k for k in (0, .32, .65, .88, 1)], 1); e_ = np.abs(np.linspace(-1, 1, 9))[None]; Q = np.concatenate([(G + [ex, ey]) * [x, 1], (Z(G + [ex, ey]) + .012 * (1 - e_ ** 2))[..., None]], 2); Q = Q if x < 0 else Q[::-1]
+        s.sheet(Q, .020, 'd84a74', 'lens%d' % x, fn=fn); R = np.concatenate([O, O[:1]]) * 1.015 + [ex, ey]; s.sheet(tube(np.concatenate([R * [x, 1], (Z(R) + .004)[:, None]], 1), .0185, 8), .005, gold, 'rim%d' % x, wrap=True, gloss=.75, ink=.45)
+        i = int(np.argmax(O[:, 0] + .9 * O[:, 1])); a = O[i] * 1.03 + [ex, ey]; templ(s, np.array([x * a[0], a[1], float(Z(a)) - .005]), gold, .0145)
+    j = int(np.argmin(O[:, 0] - .25 * O[:, 1])); a = O[j] * 1.02 + [ex, ey]; q = [np.array([x * a[0], a[1], float(Z(a))]) for x in (1, -1)]; m = np.array([0, a[1] + .055, max(float(Z(np.zeros(2))), float(facez(0, a[1] + .055)[0]) + .04)]); s.sheet(tube(curve([q[0], m, q[1]], 17), .0150, 8), .006, gold, 'bridge', wrap=True, gloss=.75); return s
+@prop
+def shades_batty():
+    """Tiny smoked ovals in black wire, a bat across the nose, a fine chain from hinge to ear."""
+    s = Prop('shades_batty', .026, 768, .8, 0); k_ = '2b2733'; sv = 'c3c6d4'; O = circ(1, 48) * [.325, .225]; C = {x: lens(s, O, x, '3a2a4c', k_, rim=.026, fn=tint_('5b3f86', '17131f'), y=-.10) for x in (1, -1)}
+    for x in (1, -1):
+        c, R = C[x]; a = c + R @ [x * .335, .02, 0]; arms(s, x, a, k_, .022); f = lambda p: _head(p, .045, tufts=False); t = np.linspace(0, 1, 61); z = a[2] - .04 + (-.12 - a[2] + .04) * t; y = a[1] - .02 - .30 * np.sin(math.pi * t) ** .9
+        q = _cast(f, np.stack([0 * z, y, z], 1), np.tile([x, 0, 0.], (61, 1)), .3); q[:, 0] = x * np.maximum(np.abs(q[:, 0]), np.interp(t, [0, .12], [abs(a[0]), .3])); s.sheet(tube(q, .011 + .013 * np.abs(np.sin(t * math.pi * 15)), 7), .005, sv, 'chain%d' % x, wrap=True, gloss=.9, ink=.5)
+    bridge(s, C[1][0] + C[1][1] @ [-.322, .03, 0], C[-1][0] + C[-1][1] @ [.322, .03, 0], .05, k_, .022)
+    H = [(0, -.075), (.035, -.035), (.085, -.060), (.115, -.015), (.175, -.020), (.225, .075), (.150, .062), (.085, .050), (.045, .040), (.040, .092), (.016, .066)]; B = H + [(-x, y) for x, y in H[:0:-1]]; m = np.array([0, C[1][0][1] + .085, 0.]); m[2] = float(facez(0, m[1])[0]) + .105; B = [(x * 1.35, y * 1.45) for x, y in B]
+    s.loft(B, bev(.022, .010), 'c3c6d4', tuple(m), rx(-.05), 'bat', gloss=.85, fn=lambda P, N, c: mixc(c, hx('b3123c'), sum(ss(.015, .011, np.hypot(P[:, 0] - x * .022, P[:, 1] - .045)) for x in (1, -1)) * (N[:, 2] > .5))); return s
+@prop
+def shades_skate():
+    """Chunky wrap-rounds: smoked orange glass in a fat black frame, lime stripe along the sides."""
+    s = Prop('shades_skate', .03, 1024, .9, 0); m, n = 65, 9; a = np.linspace(-1.12, 1.12, m); f = lambda p: _head(p, .10, tufts=False); G = np.zeros((m, n, 3)); b = np.abs(a); lo = -.315 + .20 * ss(.30, .0, b) + .15 * ss(.55, 1.12, b); hi = .185 - .07 * ss(.6, 1.12, b) - .035 * ss(.22, 0, b); k_, li = '2a2a33', 'b6e83a'
+    for j in range(n): y = lo + (hi - lo) * j / (n - 1); G[:, j] = _cast(f, np.stack([0 * a, y * .9, 0 * a], 1), np.stack([np.sin(a), 0 * a, np.cos(a)], 1), .3); G[:, j, 1] = y
+    def fn(P, N, c, st): c = hx('ffb23e') + (hx('5a2136') - hx('ffb23e')) * ss(.05, .85, st[:, 1])[:, None]; x = st[:, 0] - .06 * st[:, 1]; return mixc(c, hx('fff6e0'), .85 * ss(.016, .012, np.abs(x - .24)) + .6 * ss(.007, .004, np.abs(x - .275)) + .8 * ss(.012, .008, np.abs(x - .66)))
+    s.sheet(G, .028, 'ff9a3c', 'shield', fn=fn); E = np.concatenate([G[:, -1], G[-1, ::-1][1:], G[::-1, 0][1:], G[0][1:]]); s.sheet(tube(E, .046, 9), .010, k_, 'frame', wrap=True, gloss=.55)
+    T = G[4:-4, -1] + [0, .030, 0]; T = T + (T * [1, 0, 1]) / np.linalg.norm(T * [1, 0, 1], axis=1)[:, None] * .034; s.sheet(tube(T, .017, 7), .006, li, 'brow', wrap=True, gloss=.4)
+    for x in (1, -1):
+        e = G[-1 if x > 0 else 0]; y = e[:, 1].mean(); z = np.linspace(e[4, 2] + .02, -.18, 12); Q = _cast(lambda p: _head(p, .06, tufts=False), np.stack([0 * z, y + .0 * z, z], 1), np.tile([x, 0, 0.], (12, 1)), .3); Q[:, 0] = x * np.maximum(np.abs(Q[:, 0]), np.interp(np.arange(12), [0, 3], [abs(e[4, 0]), .4]))
+        w = np.interp(np.arange(12), [0, 11], [.105, .062]); A = np.stack([Q + np.outer(w * h, [0, 1, 0]) for h in np.linspace(-1, 1, 7)], 1); A = A if x > 0 else A[:, ::-1]; s.sheet(A, .050, k_, 'arm%d' % x, gloss=.5, fn=lambda P, N, c, st: mixc(c, hx(li), ss(.17, .14, np.abs(st[:, 1] - .5)) * (np.abs(P[:, 0]) > .3)))
+    return s
+@prop
+def shades_flower():
+    """Two flowers of rose glass, a little daisy at each hinge."""
+    s = Prop('shades_flower', .026, 768, .8, 0); fr = 'fff1dc'; t = np.linspace(0, 2 * math.pi, 101)[:-1]; r = .300 + .072 * np.abs(np.cos(2.5 * (t - math.pi / 2))) ** .8; O = np.stack([r * np.cos(t), r * np.sin(t)], 1); g = tint_('ffc2dc', 'c667c4')
+    def fn(P, N, c): rr = np.hypot(P[:, 0], P[:, 1]); an = np.arctan2(P[:, 1], P[:, 0]) - math.pi / 2; return mixc(g(P, N, c), hx('fff0f8'), .45 * ss(.10, .04, np.abs(np.sin(2.5 * an + math.pi / 2))) * ss(.30, .16, rr) * ss(.05, .09, rr))
+    C = {x: lens(s, O, x, 'f08cc0', fr, rim=.032, fn=fn, y=-.06) for x in (1, -1)}
+    for x in (1, -1):
+        c, R = C[x]; a = c + R @ [x * .345, .12, 0]; arms(s, x, a, fr, .024); u = np.linspace(0, 2 * math.pi, 41)[:-1]; q = .066 + .024 * np.cos(5 * u); s.loft(np.stack([q * np.cos(u), q * np.sin(u)], 1), bev(.022, .010), 'ffffff', tuple(a + R @ [0, 0, .030]), R, 'daisy%d' % x, fn=lambda P, N, c: mixc(c, hx('ffc53a'), ss(.038, .031, np.hypot(P[:, 0], P[:, 1]))))
+    bridge(s, C[1][0] + C[1][1] @ [-.335, .07, 0], C[-1][0] + C[-1][1] @ [.335, .07, 0], .05, fr, .026); return s
 @prop
 def shades():
     """One wrap-round shield."""
@@ -316,7 +384,7 @@ def shades():
         G[:, j, 1] *= 1
     e = ss(1.18, .85, np.abs(a)); mid = G[:, n // 2, 1:2].copy(); G[:, :, 1] = mid + (G[:, :, 1] - mid) * (.35 + .65 * e)[:, None]
     def fn(P, N, c, st): c = hx('2be0d0') + (hx('7a3cf0') - hx('2be0d0')) * ss(.0, 1., st[:, 1])[:, None]; c = mixc(c, hx('ff5ac8'), .7 * ss(.35, .0, np.abs(st[:, 0] - .5))); c = mixc(c, hx('ffffff'), .9 * ss(.016, .011, np.abs(st[:, 0] - .30 - .05 * st[:, 1])) + .6 * ss(.007, .004, np.abs(st[:, 0] - .335 - .05 * st[:, 1])) + .7 * ss(.010, .006, np.abs(st[:, 0] - .70 - .05 * st[:, 1]))); return mixc(c, hx('dfe4f2'), ss(.90, .93, st[:, 1]))
-    s.sheet(G, .030, '2be0d0', 'shield', fn=fn, gloss=.9)
+    s.sheet(G, .030, '2be0d0', 'shield', fn=fn)
     for x in (1, -1): q = G[-1 if x > 0 else 0, n // 2]; arms(s, x, q, 'dfe4f2', .034)
     return s
 
@@ -384,12 +452,12 @@ def mirror(G): G = G * [-1, 1, 1]; return G[::-1]
 def feather(at, d, L, W, z, curl=.12): d = np.array(d, float); return leaf(np.array(at, float) + [0, 0, z], d, (0, 0, -1), L, W, curl, .18, 7, 12, 1.25)
 @prop
 def wings_angel():
-    s = Prop('wings_angel', .03, 1024, .8, .03); s.feature = 9; Z = -.30; arch = curve([(.10, -.05, Z), (.34, .30, Z - .07), (.72, .56, Z - .13), (1.10, .56, Z - .15), (1.34, .34, Z - .15)], 31)
+    s = Prop('wings_angel', .03, 1024, .8, .03); s.feature = 9; Z = -.30; arch = curve([(.10, -.05, Z), (.20, .34, Z - .07), (.46, .74, Z - .13), (.82, .98, Z - .15), (1.14, 1.06, Z - .15)], 31)      # raised: up from the shoulders, then out
     vane = lambda dk: (lambda P, N, c, st: mixc(mixc(mixc(c, hx(dk), .8 * ss(.45, 0, st[:, 1])), hx(dk), .55 * ss(.12, .04, np.abs(np.mod((st[:, 1] - np.abs(st[:, 0] - .5) * .5) * 11, 1) - .5))), hx('a99bc4'), .9 * ss(.05, .02, np.abs(st[:, 0] - .5)) * ss(1, .9, st[:, 1])))
     F_ = []
-    for i in range(10): k = i / 9; j = int(8 + 22 * k); a = -1.75 + 1.40 * k ** 1.25; F_.append((arch[j], (math.cos(a), math.sin(a), 0), .50 + .36 * math.sin(math.pi * (.25 + .62 * k)), .095, .030 + .0045 * i, 'fffdf6', 'd9cfe8'))           # long feathers
-    for i in range(9): k = i / 8; j = int(5 + 23 * k); a = -1.80 + 1.35 * k ** 1.2; F_.append((arch[j], (math.cos(a), math.sin(a), 0), .36 + .14 * math.sin(math.pi * (.2 + .6 * k)), .085, -.030 - .0045 * i, 'fff8ea', 'e3d3dc'))
-    for i in range(9): k = i / 8; j = int(3 + 26 * k); a = -1.85 + 1.35 * k; F_.append((arch[j], (math.cos(a), math.sin(a), 0), .22 + .05 * math.sin(math.pi * k), .070, -.085 - .004 * i, 'ffffff', 'efdfe2'))
+    for i in range(10): k = i / 9; j = int(8 + 22 * k); a = -1.20 + 1.75 * k ** 1.15; F_.append((arch[j], (math.cos(a), math.sin(a), 0), .50 + .36 * math.sin(math.pi * (.25 + .62 * k)), .095, .030 + .0045 * i, 'fffdf6', 'd9cfe8'))           # long feathers
+    for i in range(9): k = i / 8; j = int(5 + 23 * k); a = -1.25 + 1.70 * k ** 1.1; F_.append((arch[j], (math.cos(a), math.sin(a), 0), .36 + .14 * math.sin(math.pi * (.2 + .6 * k)), .085, -.030 - .0045 * i, 'fff8ea', 'e3d3dc'))
+    for i in range(9): k = i / 8; j = int(3 + 26 * k); a = -1.30 + 1.65 * k; F_.append((arch[j], (math.cos(a), math.sin(a), 0), .22 + .05 * math.sin(math.pi * k), .070, -.085 - .004 * i, 'ffffff', 'efdfe2'))
     for at, d, L, W, z, c, dk in F_:
         G = feather(at, d, L, W, z)
         for H in (G, mirror(G)): s.sheet(H, .016, c, 'fe', fn=vane(dk), ink=.8)
@@ -398,7 +466,7 @@ def wings_angel():
     return s
 @prop
 def wings_bat():
-    s = Prop('wings_bat', .03, 1024, .9, .03); s.feature = 9; Z = -.30; wr = np.array([.52, .60, Z - .10]); ro = np.array([.09, .05, Z]); tips = [np.array(q) for q in [(1.42, .62, Z - .22), (1.40, .10, Z - .20), (1.06, -.30, Z - .17), (.62, -.42, Z - .12), (.12, -.34, Z - .02)]]; cv = [curve([wr, (wr + t) / 2 + np.array([.05, .10, -.05]) * (1 - i * .22), t], 13) for i, t in enumerate(tips[:4])]; cv.append(np.array([ro + (tips[4] - ro) * k for k in np.linspace(0, 1, 13)]))
+    s = Prop('wings_bat', .03, 1024, .9, .03); s.feature = 9; Z = -.30; wr = np.array([.52, .60, Z - .10]); ro = np.array([.09, .05, Z]); tips = [np.array(q) for q in [(1.42, .62, Z - .22), (1.40, .10, Z - .20), (1.06, -.30, Z - .17), (.62, -.42, Z - .12), (.12, -.34, Z - .02)]]; tu = lambda q, a: ro + np.array([(q - ro)[0] * math.cos(a) - (q - ro)[1] * math.sin(a), (q - ro)[0] * math.sin(a) + (q - ro)[1] * math.cos(a), (q - ro)[2]]); wr = tu(wr, .16); tips = [tu(q, a) for q, a in zip(tips, (.46, .42, .36, .28, .10))]; cv = [curve([wr, (wr + t) / 2 + np.array([.05, .10, -.05]) * (1 - i * .22), t], 13) for i, t in enumerate(tips[:4])]; cv.append(np.array([ro + (tips[4] - ro) * k for k in np.linspace(0, 1, 13)]))
     skin = lambda P, N, c, st: mixc(mixc(mixc(c, hx('4a1430'), .8 * ss(.25, .75, st[:, 1])), hx('a83a55'), .55 * ss(.10, .03, np.abs(st[:, 0] - .5)) * ss(.1, .3, st[:, 1])), hx('2a0c1c'), .5 * ss(.06, .02, np.abs(np.mod(st[:, 1] * 3 + .3 * np.sin(st[:, 0] * 9), 1) - .5)))
     for i in range(4):
         a, b = cv[i], cv[i + 1]; m = 9; G = np.zeros((m, 13, 3))

@@ -121,8 +121,8 @@ func hello(id: String, c: Dictionary) -> void:
 	State.care(3, 15)
 	State.care(4, 8)
 	if first_today:
+		var g: Array = load("res://src/screens/home.gd").roll_gift()      # it is yours even if you leave before it is shown
 		await get_tree().create_timer(1.2).timeout
-		var g: Array = load("res://src/screens/home.gd").roll_gift()
 		Sfx.play("gift")
 		Main.me.toast("%s brought you a gift: %s" % [c.name, g[0]], g[1], 3.4)
 func gone(id: String) -> void:

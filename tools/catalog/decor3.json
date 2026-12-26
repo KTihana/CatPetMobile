@@ -1,0 +1,23 @@
+[
+{"id": "wall_chrome", "name": "Chrome Grid", "cat": "wall", "price": 130, "theme": "y2k"},
+{"id": "wall_irid", "name": "Iridescent Sky", "cat": "wall", "price": 140, "theme": "y2k"},
+{"id": "wall_baroque", "name": "Baroque Damask", "cat": "wall", "price": 140, "theme": "goth_grunge"},
+{"id": "wall_dstripe", "name": "Moody Stripes", "cat": "wall", "price": 110, "theme": "goth_grunge"},
+{"id": "wall_stencil", "name": "Stencilled Concrete", "cat": "wall", "price": 120, "theme": "skater"},
+{"id": "wall_oldbrick", "name": "Exposed Brick", "cat": "wall", "price": 120, "theme": "skater"},
+{"id": "wall_gingham", "name": "Pink Gingham", "cat": "wall", "price": 100, "theme": "cutesy"},
+{"id": "wall_trellis", "name": "Rose Trellis", "cat": "wall", "price": 120, "theme": "cutesy"},
+{"id": "wall_ribbon", "name": "Ribbon Stripe", "cat": "wall", "price": 110, "theme": "cutesy"},
+{"id": "wall_panel", "name": "Mid-Century Panels", "cat": "wall", "price": 130, "theme": "comfy"},
+{"id": "wall_sage", "name": "Sage Botanical", "cat": "wall", "price": 110, "theme": "comfy"},
+{"id": "wall_blueprint", "name": "Steam Blueprint", "cat": "wall", "price": 150, "theme": "steampunk"},
+{"id": "wall_brass", "name": "Aged Brass Damask", "cat": "wall", "price": 160, "theme": "steampunk"},
+{"id": "post_jdm", "name": "Midnight Drift Print", "cat": "poster", "price": 90, "theme": "skater"},
+{"id": "post_supercar", "name": "Supercar Print", "cat": "poster", "price": 90, "theme": "racing"},
+{"id": "post_album", "name": "Album Cover", "cat": "poster", "price": 70, "theme": "y2k"},
+{"id": "post_botanic", "name": "Botanical Plate", "cat": "poster", "price": 70, "theme": "plants"},
+{"id": "post_wave", "name": "Great Wave Cats", "cat": "poster", "price": 100, "theme": "comfy"},
+{"id": "post_starmap", "name": "Celestial Map", "cat": "poster", "price": 100, "theme": "goth_grunge"},
+{"id": "post_zine", "name": "Cat Zine Print", "cat": "poster", "price": 60, "theme": "skater"},
+{"id": "post_blueprint", "name": "Airship Blueprint", "cat": "poster", "price": 110, "theme": "steampunk"}
+]

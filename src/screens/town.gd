@@ -1,12 +1,15 @@
 extends Screen
 ## A walk down the street. Tap or drag to walk, tap a door to go in, tap a neighbour to say hello.
-const BL := [["h_home", "Home", "home", null], ["h_furn", "Bruno's Furniture", "shop", 0], ["h_bout", "Clover's Boutique", "shop", 1], ["h_snack", "Pepper's Snacks", "shop", 2], ["h_zoom", "Zoomies", "game:zoomies", null], ["h_tower", "Icy Tower", "game:tower", null], ["h_crash", "Crashy Cats", "game:crashy", null], ["h_duel", "Paw Duel", "game:duel", null]]
+const BL := [["h_home", "Home", "home", null], ["h_furn", "Furniture", "shop", 0], ["h_bout", "Clothing", "shop", 1], ["h_snack", "Snacks & Toys", "shop", 2], ["h_zoom", "Zoomies", "game:zoomies", null], ["h_tower", "Icy Tower", "game:tower", null], ["h_crash", "Crashy Cats", "game:crashy", null], ["h_duel", "Paw Duel", "game:duel", null]]
 const GAP := 4.35
 const SC := 1.2
 const HZ := -1.7                      # middle of the houses
 const DOOR := 0.72 * SC
 const LANE := 1.35                    # where you walk
-const HI := ["Mrrp!", "Hi!", "Prrr", "Mew!", "Hey you!", "Purrfect day"]
+const HI := ["ic_love", "ic_star", "ic_treat", "ic_play", "ic_love+ic_star", "ic_sleep"]      # neighbours say it in pictures
+const GA := 100                       # the capsule machine: a stop of its own
+const GX := 2 * GAP - 1.16
+const GZ := -0.42
 static var last_x := 0.0
 var c: Cat3D
 var x := 0.0
@@ -20,8 +23,10 @@ var folk: Array = []                  # neighbours: {c, x, z, a, b, goal, wait, 
 var moved := 0.0
 var go_b: Button
 var night := false
+var box: Node3D                       # the capsule machine
+var words: Array = []                 # [bubble, cat]
 func bx(i: int) -> float: return i * GAP
-func dx(i: int) -> float: return bx(i) + DOOR
+func dx(i: int) -> float: return GX if i == GA else bx(i) + DOOR
 func right() -> float: return bx(BL.size() - 1) + 2.4
 func setup() -> void:
 	x = clampf(last_x, -1.0, right())
@@ -35,6 +40,7 @@ func setup() -> void:
 	_ground()
 	_houses()
 	_street()
+	_gachapon()
 	_folk()
 	c = Cat3D.from_state(State.cat())
 	c.free_phase = false
@@ -85,6 +91,8 @@ func _houses() -> void:
 	g.shader.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid fragment(){float d=length((UV-vec2(0.5,0.35))*vec2(1.0,0.8));vec3 c=mix(vec3(1.0,0.90,0.55),vec3(1.0,0.72,0.34),step(0.26,d)*0.6+step(0.42,d)*0.4);float k=step(UV.x,0.16+0.03*sin(UV.y*9.0))+step(0.84-0.03*sin(UV.y*9.0),UV.x);ALBEDO=mix(c,vec3(0.86,0.42,0.30),k*0.75);}"
 	for i in BL.size():
 		put(BL[i][0], Vector3(bx(i), 0, HZ), SC)
+		if i == 0: put("porch_home", Vector3(bx(i), 0, HZ), SC)
+		put("board_" + String(BL[i][0]).trim_prefix("h_"), Vector3(bx(i), 0, HZ), SC)
 		if night:
 			for q in win.get(BL[i][0], []):
 				var m := Data.quad(q[3] * 2 * SC, q[4] * 2 * SC, g, false)
@@ -127,6 +135,12 @@ func _street() -> void:
 	put("st_blossom", Vector3(-3.6, 0, -1.7), 1.5)
 	for k in 4: put("st_fence", Vector3(-2.75 - k * 1.55, 0, -0.75), 1.25)
 	if snow and Data.has_mesh("snowcat"): for X in [bx(1) - 2.1, bx(5) - 2.1]: put("snowcat", Vector3(X, 0, 3.4), 1.0)
+func _gachapon() -> void:
+	box = load("res://src/screens/gacha.gd").machine()
+	box.scale = Vector3.ONE * 0.74
+	box.position = Vector3(GX, 0, GZ)
+	add_child(box)
+	if night: _glow(Vector3(GX, 0.052, GZ + 0.75), Vector2(2.0, 1.1), 0.36)
 func _folk() -> void:
 	var mine := int(State.cat().kind)
 	var pool := range(Data.cats.size()).filter(func(k): return k != mine)
@@ -170,6 +184,7 @@ func release(_i: int, p: Vector2) -> void:
 	for f in folk:
 		var h: Vector3 = f.c.position + Vector3(0, 0.55, 0)
 		if not cam.is_position_behind(h) and cam.unproject_position(h).distance_to(p) < 120: return hello(f)
+	if not cam.is_position_behind(box.position) and Rect2(cam.unproject_position(box.position + Vector3(-0.5, 1.75, 0.4)), Vector2.ZERO).expand(cam.unproject_position(box.position + Vector3(0.5, 0, 0.4))).has_point(p): return _enter(GA)
 	var q := on_plane(p, Plane(Vector3.BACK, HZ + 0.9 * SC))
 	if q.y > 0.05 and q.y < 4.6:
 		var i := clampi(int(round(q.x / GAP)), 0, BL.size() - 1)
@@ -183,18 +198,27 @@ func hello(f: Dictionary) -> void:
 	f.c.look_at_point = c.head_pos()
 	f.c.meow("hi")
 	Sfx.buzz(20)
-	fx.word(f.c.head_pos() + Vector3(0, 0.55, 0.2), HI.pick_random(), Color.WHITE, 80, 1.3)
+	var b := Bubble.make("word_%d" % (randi() % 12) if f.c.kind >= 5 and randf() < 0.6 else HI.pick_random(), 2.0)
+	ui.add_child(b)
+	words.append([b, f.c])
 	fx.burst(f.c.head_pos() + Vector3(0, 0.2, 0.3), ["ic_love"], 4, 1.0, 0.6, 0.16)
 	c.look_at_point = f.c.head_pos()
 func _enter(i: int) -> void:
 	if i < 0: return
-	var to: String = BL[i][2]
+	var to: String = BL[i][2] if i != GA else "gacha"
 	if to.begins_with("game:"):
-		if not ResourceLoader.exists("res://src/games/%s.gd" % to.substr(5)): return Main.me.toast("Opening soon", "ic_star")
-		if State.cat().grump: return Main.me.toast("Too grumpy to play. Try a fish cracker", "ic_treat")
+		if not ResourceLoader.exists("res://src/games/%s.gd" % to.substr(5)):
+			Main.me.toast("Opening soon", "ic_star")
+			return
+		if State.cat().grump:
+			Main.me.toast("Too grumpy to play. Try a fish cracker", "ic_treat")
+			return
 	enter = i
 	goal = dx(i)
 func go_in(i: int) -> void:
+	if i == GA:
+		Main.me.go("gacha")
+		return
 	Sfx.play("bell")
 	var b: Array = BL[i]
 	if b[2] == "game:duel": return load("res://src/games/duel.gd").choose("town")
@@ -202,11 +226,12 @@ func go_in(i: int) -> void:
 func _near() -> void:
 	var n := clampi(int(round((x - DOOR * 0.5) / GAP)), 0, BL.size() - 1)
 	if absf(x - bx(n)) > 1.9: n = -1
+	if absf(x - GX) < 0.55: n = GA
 	if n == near and go_b.has_meta("on"): return
 	near = n
 	go_b.set_meta("on", true)
 	go_b.visible = n >= 0
-	if n >= 0: go_b.text = "Go in: " + BL[n][1]
+	if n >= 0: go_b.text = "Gachapon" if n == GA else "Go in: " + BL[n][1]
 
 # ------------------------------------------------------------------ time
 func tick(dt: float) -> void:
@@ -221,7 +246,7 @@ func tick(dt: float) -> void:
 		c.rotation.y = lerp_angle(c.rotation.y, signf(d) * PI / 2, 1 - exp(-dt * 10))
 		c.look_at_point = Vector3.INF
 	else:
-		if enter >= 0: want = -0.15               # up to the door
+		if enter >= 0: want = 0.42 if enter == 0 else 0.55 if enter == GA else -0.15               # up to the door, the porch or the machine
 		if absf(z - want) > 0.03:
 			var m := signf(want - z) * minf(absf(want - z), 1.7 * dt)
 			z += m
@@ -237,6 +262,9 @@ func tick(dt: float) -> void:
 			c.rotation.y = lerp_angle(c.rotation.y, 0.25, 1 - exp(-dt * 6))
 	c.position = Vector3(x, 0, z)
 	for f in folk: _live(f, dt)
+	for q in words.duplicate():
+		if not is_instance_valid(q[0]): words.erase(q)
+		else: q[0].aim_at(cam.unproject_position(q[1].head_pos() + Vector3(0, 0.55, 0)), size())
 	_near()
 	cx = lerpf(cx, x + Phone.tilt.x * 0.8, 1 - exp(-dt * 4))
 	aim(Vector3(cx, 2.75, 10.2), Vector3(cx, 2.0, 0), 42)

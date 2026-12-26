@@ -5,7 +5,7 @@ const PORT := 47810
 signal peer_joined(id)
 signal peer_left(id)
 signal emote(id, k)
-signal duel(id, what, a, b)       # Paw Duel: what happened, sender's points, receiver's points
+signal duel(id, msg)             # Paw Duel, see clean_duel
 signal invited(id)               # they would like a duel
 var peers := {}          # id -> {card, ip, port, last, x, z}
 var on := false
@@ -57,7 +57,19 @@ func join(c: String) -> bool:
 	_t = 0
 	return true
 func send_emote(k: int) -> void: _all({"k": "e", "e": k})
-func send_duel(id: String, what: int, a: int, b: int) -> void: if on and peers.has(id): _put(peers[id].ip, peers[id].port, {"k": "d", "w": what, "a": a, "b": b})
+func send_duel(id: String, d: Dictionary) -> void:
+	if not on or not peers.has(id): return
+	d.k = "hands"
+	_put(peers[id].ip, peers[id].port, d)
+## m: what happened, mt: which match, n: which turn, up: ready to play, at and r: turn and outcome, t: a clock to echo. {} if anything is odd.
+const DUEL := {"m": 7, "mt": 9999, "n": 9999, "up": 1, "at": 9999, "r": 3, "t": 1000000}
+static func clean_duel(d: Dictionary) -> Dictionary:
+	var o := {}
+	for k in DUEL:
+		var v: Variant = d.get(k, 0.0)
+		if not (v is float or v is int) or is_nan(v) or v < 0 or v > DUEL[k]: return {}
+		o[k] = int(v)
+	return o
 func invite(id: String) -> void: if on and peers.has(id): _put(peers[id].ip, peers[id].port, {"k": "i"})
 func _put(ip: String, prt: int, d: Dictionary) -> void:
 	d.g = "catpet1"
@@ -108,10 +120,11 @@ func _read(d: Variant, ip: String, prt: int) -> void:
 				_t = 0
 		"e":
 			if peers.has(id) and d.get("e") is float: emote.emit(id, clampi(int(d.e), 0, 3))
-		"d":
-			if peers.has(id) and d.get("w") is float and d.get("a") is float and d.get("b") is float:
+		"hands":
+			var m := clean_duel(d)
+			if peers.has(id) and m.size():
 				peers[id].last = Time.get_ticks_msec()
-				duel.emit(id, clampi(int(d.w), 0, 7), clampi(int(d.a), 0, 7), clampi(int(d.b), 0, 7))
+				duel.emit(id, m)
 		"i": if peers.has(id): invited.emit(id)
 		"bye":
 			if peers.has(id): _drop(id)

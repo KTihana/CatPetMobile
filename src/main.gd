@@ -53,6 +53,7 @@ func _ready() -> void:
 	top.add_child(fade)
 	shown = float(State.s.coins)
 	retro()
+	add_child(load("res://src/v3/brain.gd").new())       # wishes, badges and photo ideas listen to State.did from here
 	var start := "splash"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--screen="): start = a.trim_prefix("--screen=")

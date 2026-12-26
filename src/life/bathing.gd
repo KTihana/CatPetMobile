@@ -93,7 +93,7 @@ func hop_in() -> void:
 				Poses.rim = Vector2(0.53 - (q.z - tub.position.z), RIM - q.y + 0.01)
 				me.turn_to = 0.0
 				me.rotation.y = 0.0
-				me.a.play("bath", 0.07)                 # paws land on the rim, hidden by the splash
+				me.a.play("bath", 0.18)                 # paws land on the rim, hidden by the splash
 				splash(16)
 				me.a.set_dirt(clampf(1.0 - float(me.c.need[5]) / 100.0 + 0.25, 0.25, 1.0))
 				step = 1
@@ -277,6 +277,7 @@ func fluff() -> void:
 	Sfx.play("pop", 0.8)
 	h.fx.burst(me.top() - Vector3(0, 0.4, 0), ["ic_star", "ball:white"], 16, 2.0, 2.0, 0.16, 0.8)
 	State.care(5, 100, me.c)
+	State.note("bathed")
 	State.bond(me.c, 2)
 	me.a.mood = "starry_awe"
 	if not await wait(0.7): return

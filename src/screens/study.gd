@@ -12,9 +12,9 @@ var bar: ProgressBar
 var card: Control
 var lofi := true
 func setup() -> void:
-	var r: Dictionary = State.s.room.duplicate(true)
+	var r: Dictionary = State.here().duplicate(true)
 	r.things = r.things.filter(func(t): return Room.hung(t.id) or t.z < -0.7)
-	room = Room.new().build(r)
+	room = Room.new().build(r, State.s.where)
 	add_child(room)
 	aim(Vector3(0, 2.05, 6.6), Vector3(0, 1.0, 0), 42)
 	c = Cat3D.from_state(State.cat())

@@ -168,7 +168,7 @@ func move(_i: int, q: Vector2, _r: Vector2) -> void:
 		leap()
 func up(_i: int, _q: Vector2) -> void: if not moved: leap()
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.pressed or e.echo or state != 1: return
+	if not e.pressed or e.echo or state != 1 or paused: return
 	match e.keycode:
 		KEY_SPACE, KEY_UP, KEY_W: leap()
 		KEY_DOWN, KEY_S: dive()
@@ -260,7 +260,7 @@ func touch(g: Dictionary) -> void:
 		c.meow("angry")
 		c.emote("!")
 		Sfx.buzz(140, 1)
-		fx.word(c.position + Vector3(0, 1.4, 0.5), "Cucumber!!", UI.ROSE, 120, 1.0)
+		fx.word(c.position + Vector3(0, 1.4, 0.5), "Cucumber!", UI.ROSE, 120, 1.0)
 		return
 	knock(g, Vector2(v.x * randf_range(0.7, 1.05), randf_range(2.2, 4.2) + maxf(0, v.y * 0.25)))
 func knock(g: Dictionary, k: Vector2) -> void:

@@ -75,6 +75,7 @@ func add_seg() -> void:
 		g.add_child(q)
 		var b := Data.solid("box", "cream", Vector3(0.09, 0.26, SEG))
 		b.position = Vector3(s * (w / 2 - 0.03), 0.13, 0)
+		b.material_override = plain_board()          # pieces meet end to end: an ink line round each would show as a tick on the wall
 		g.add_child(b)
 	# sunbeams fall across the hall from windows on the left
 	for i in 2:
@@ -109,6 +110,12 @@ func add_seg() -> void:
 	add_child(g)
 	segs.append(g)
 	seg_z -= SEG
+var _board: Material
+func plain_board() -> Material:
+	if not _board:
+		_board = Data.prop_mat.duplicate()
+		_board.next_pass = null
+	return _board
 var _beam: ShaderMaterial
 var _pool: ShaderMaterial
 func beam() -> ShaderMaterial:
@@ -206,7 +213,7 @@ func up(_i: int, p: Vector2) -> void:
 		elif p.x > size().x * 0.67: go(1)
 		else: jump()
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.pressed or state != 1 or e.echo: return
+	if not e.pressed or state != 1 or e.echo or paused: return
 	match e.keycode:
 		KEY_LEFT: go(-1)
 		KEY_RIGHT: go(1)
@@ -334,7 +341,7 @@ func join() -> void:
 	p.play("run")
 	p.meow("happy")
 	pals.append(p)
-	Main.me.toast("%s joins in! Double trouble" % Data.cats[k].name, "cat_%d" % k)
+	Main.me.toast("%s joins in! Double trouble!" % Data.cats[k].name, "cat_%d" % k)
 func bonk() -> void:
 	safe_t = 1.4
 	Sfx.play("wood")

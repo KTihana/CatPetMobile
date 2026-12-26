@@ -8,6 +8,7 @@ var ramps := {}            # name -> [light, base, dark] Colors
 var cats: Array
 var stages := {}
 var _mesh := {}
+var pending: Array = []      # ids still waiting for a model; empty in a finished game
 var prop_mat: ShaderMaterial
 var line_mat: ShaderMaterial
 const STAGES := ["kitten", "teen", "adult"]
@@ -25,6 +26,9 @@ func _init() -> void:
 	for it in d.items:
 		items[it.id] = it
 		if not by_cat.has(it.cat): by_cat[it.cat] = []
+		if not finished(it.id):                     # planned, but its model is not built yet: kept out of shops and shelves
+			pending.append(it.id)
+			continue
 		by_cat[it.cat].append(it.id)
 	var img := Image.create(d.order.size(), 3, false, Image.FORMAT_RGBF)
 	for i in d.order.size():
@@ -39,8 +43,22 @@ func _init() -> void:
 
 ## Painted models from Blender: assets/models/<id>.glb with paint_<id>.png.
 var _models := {}
-func has_model(id: String) -> bool: return ResourceLoader.exists("res://assets/models/%s.glb" % id)
+func finished(id: String) -> bool:
+	var it: Dictionary = items[id]
+	if it.cat in ["wall", "floor"]: return has_tile(id) or SURF.has(id)
+	if has_model(mesh_of(id)): return ResourceLoader.exists("res://assets/models/paint_%s.png" % id)          # a model without its paint would be a black shape
+	return has_model(id + "_adult_std") or (it.cat in ["food", "fish", "toy", "bowl", "lights", "curtain"] and not it.has("only"))
+## Colour variants share a model: item field "mesh" names it, paint_<own id>.png is the new coat of paint.
+func mesh_of(id: String) -> String: return items[id].mesh if items.has(id) and items[id].has("mesh") else id
+func has_model(id: String) -> bool: return ResourceLoader.exists("res://assets/models/%s.glb" % twin(id))
+## Clothes cut to size share models as well: robe_slyth_teen_std is robe_gryff_teen_std in another paint.
+func twin(id: String) -> String:
+	var at := id.rfind("_", id.rfind("_") - 1)
+	if at < 1: return id
+	var it: Dictionary = items.get(id.left(at), {})
+	return String(it.mesh) + id.substr(at) if it.has("mesh") and it.has("fits") else id
 func model(id: String) -> Dictionary:             # {mesh, skin, rest: bone -> Transform3D, bones, parents}
+	id = twin(id)
 	if _models.has(id): return _models[id]
 	var s: Node = (load("res://assets/models/%s.glb" % id) as PackedScene).instantiate()
 	var mi: MeshInstance3D = s if s is MeshInstance3D else s.find_children("*", "MeshInstance3D", true, false)[0]
@@ -90,14 +108,17 @@ func lin(n: String, s := 1) -> Vector3:
 	return Vector3(c.r, c.g, c.b)
 func ramp3(n: String) -> PackedVector3Array: return PackedVector3Array([lin(n, 0), lin(n, 1), lin(n, 2)])
 func item_name(id: String) -> String: return items[id].name if items.has(id) else id
-func has_mesh(id: String) -> bool: return has_model(id)
-func bounds(id: String) -> AABB: return (model(id).mesh as ArrayMesh).get_aabb() if has_model(id) else AABB()
+func has_mesh(id: String) -> bool: return has_model(mesh_of(id))
+func bounds(id: String) -> AABB:
+	id = mesh_of(id)
+	return (model(id).mesh as ArrayMesh).get_aabb() if has_model(id) else AABB()
 
 func prop(id: String, sc := 1.0) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
-	if has_model(id):
-		n.mesh = model(id).mesh
-		n.material_override = paint(id)
+	var ms := mesh_of(id)
+	if has_model(ms):
+		n.mesh = model(ms).mesh
+		n.material_override = paint(ms, id)
 		preload("res://src/live.gd").add(n, id)
 	else: push_error("No model called " + id)
 	n.scale = Vector3.ONE * sc
@@ -152,6 +173,11 @@ func tiled(id: String, r: Rect2) -> MeshInstance3D:
 	return n
 func has_tile(id: String) -> bool: return ResourceLoader.exists("res://assets/models/tile_%s.png" % id)
 
+## This and everything under it throws no shadow: for thin, flat, glassy or glowing things, which only make ragged ones.
+func no_shadow(n: Node) -> void:
+	if n is GeometryInstance3D: n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children(): no_shadow(c)
+
 ## Flat rectangle with UVs in room units.
 func quad(w: float, h: float, mat: Material, uv_unit := true) -> MeshInstance3D:
 	var a := []
@@ -173,11 +199,12 @@ var _shadow_mat: ShaderMaterial
 func blob_shadow(r: float) -> MeshInstance3D:
 	if not _shadow_mat:
 		var s := Shader.new()
-		s.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never;\nvoid fragment(){float l=length(UV-0.5)*2.0;float w=fwidth(l);ALBEDO=vec3(0.18,0.10,0.235);ALPHA=(1.0-smoothstep(1.0-w*1.5,1.0,l))*0.30;}"
+		s.code = "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, skip_vertex_transform;\nvoid vertex(){VERTEX=(MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz*0.9975;NORMAL=vec3(0.0,0.0,1.0);}\nvoid fragment(){float l=length(UV-0.5)*2.0;float w=fwidth(l);ALBEDO=vec3(0.18,0.10,0.235);ALPHA=(1.0-smoothstep(1.0-w*1.5,1.0,l))*0.30;}"
 		_shadow_mat = ShaderMaterial.new()
 		_shadow_mat.shader = s
 	var q := quad(r * 2.0, r * 2.0, _shadow_mat, false)
 	q.rotation.x = -PI / 2
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return q
 
 ## Simple solid shapes in palette colours, for things the recipes don't cover.

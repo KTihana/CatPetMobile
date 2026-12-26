@@ -52,6 +52,8 @@ var _look_want := Vector2.ZERO
 var _eyes := Vector2.ZERO
 var _head_t := 0.0
 var snug := false
+var coat := ""                    # which body: adult_fluff, kitten_std ...
+var ringed: Array[ShaderMaterial] = []      # everything a collar pinches
 var dressed := false               # something on the body: neckwear and bags sit outside it
 var _sway := Vector2.ZERO          # loose ends: angle, speed
 var _was := Vector3.INF
@@ -113,7 +115,10 @@ func _build() -> void:
 	mat = ShaderMaterial.new()
 	mat.shader = load("res://shaders/cat.gdshader")
 	mat.set_shader_parameter("paint", load("res://assets/models/coat_%s_%s.png" % [id.trim_prefix("cat_"), COATS[kind]]) if ResourceLoader.exists("res://assets/models/coat_%s_%s.png" % [id.trim_prefix("cat_"), COATS[kind]]) else null)
-	mat.next_pass = Data.ink(true, 0.0046)
+	var ink := ShaderMaterial.new()
+	ink.shader = load("res://shaders/cat_ink.gdshader")
+	mat.next_pass = ink
+	coat = id.trim_prefix("cat_")
 	body.material_override = mat
 	var eye: Array = [["e4f58a", "84cc50", "3a9a50"], ["c4f0ff", "62b4e8", "2c6cb4"], ["fff0a0", "f0b83c", "b06a1e"], ["d8f08a", "7cbf4e", "2f7a45"], ["f4ffa0", "b8dc48", "5e9430"], ["ecd4ff", "a87ce8", "6240b0"], ["fff0a0", "f6bc48", "bc6c22"], ["fff2a0", "f8b83c", "c45a1c"]][kind]
 	var ir := PackedVector3Array()
@@ -136,21 +141,26 @@ func dress(w: Dictionary) -> void:
 	S.bob = way[0]                          # skaters bounce, Y2K cats strut, goths prowl
 	S.strut = way[1]
 	for g in gear.values(): g.queue_free()
+	ring = null
 	gear.clear()
 	var vr := "%s_%s" % [Data.STAGES[stage], "fluff" if Data.cats[kind]["var"] == "fluff" else "std"]
 	for sl in ["head", "face", "neck", "back"]:
 		var id: Variant = wear.get(sl)
-		if sl == "neck" and id and Data.has_model("%s_%s" % [id, vr]): continue      # grown on, below
+		if sl == "neck" and id and Data.has_model("%s_%s" % [id, vr]): continue      # a ring, below
 		if id and Data.has_mesh(id):
 			var n := Data.prop(id)
 			skel.add_child(n)
 			gear[sl] = n
 	for c in clothes: c.queue_free()
 	clothes.clear()
-	for sl in ["body", "neck"]:
-		var gid := "%s_%s" % [wear.get(sl), vr]
-		if wear.get(sl) and Data.has_model(gid): put_on(gid, wear[sl], sl != "body")
-	dressed = wear.get("body") and not clothes.is_empty()
+	var gid := "%s_%s" % [wear.get("body"), vr]
+	if wear.get("body") and Data.has_model(gid): put_on(gid, wear.body)
+	dressed = not clothes.is_empty()
+	_cover(wear.body if dressed else "")
+	gid = "%s_%s" % [wear.get("neck"), vr]
+	if wear.get("neck") and Data.has_model(gid):
+		if "Ring" in Data.model(gid).bones: _ring_on(gid, wear.neck)
+		else: put_on(gid, wear.neck, true)          # an older, soft model
 	var it: Dictionary = Data.items.get(wear.get("back"), {})
 	var sg := "%s_%s" % ["sling" if wear.get("back") == "bag_sling" else "straps", vr]
 	if it.has("straps") and Data.has_model(sg):
@@ -159,7 +169,85 @@ func dress(w: Dictionary) -> void:
 		m.set_shader_parameter("tint", Color(String(it.straps)) * 1.1)
 		clothes[-1].material_override = m
 		clothes[-1].set_meta("strap", true)
+	_pinch(vr)
+	_tips.clear()
 	if pose: _apply(pose)
+
+## Tells coat and cloth how wide the ring round the neck is.
+func _pinch(vr: String) -> void:
+	ringed.clear()
+	for m: ShaderMaterial in [mat] + clothes.map(func(n): return n.material_override): ringed.append_array([m, m.next_pass])
+	var rr: float = float(fit().ring[vr]) + (OVER if dressed else 0.0) if ring else 0.0
+	for m in ringed: m.set_shader_parameter("ring_r", rr)
+	for m in ringed: m.set_shader_parameter("ring_low", _row if ring else 0.0)
+## One extra piece on a cat that is not wearing its own things (shopkeepers).
+func add_piece(gid: String, id: String) -> void:
+	var vr := gid.trim_prefix(id + "_")
+	if "Ring" in Data.model(gid).bones: _ring_on(gid, id)
+	else:
+		put_on(gid, id)
+		if fit().cover.has(id):
+			dressed = true
+			_cover(id)
+	_pinch(vr)
+	_tips.clear()
+	if pose: _apply(pose)
+## Sizes of rings, places for wings and what each garment covers: docs/WEAR_V3.md
+const OVER := 0.045               # room a ring leaves for a garment under it
+static var _fit := {}
+static func fit() -> Dictionary:
+	if _fit.is_empty(): _fit = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/wear_fit.json"))
+	return _fit
+static var _covers := {}
+## Under a garment the skin draws in, so no fur can poke through the cloth.
+func _cover(id: String) -> void:
+	var c: Array = fit().cover.get(id, [])
+	for m: ShaderMaterial in [mat, mat.next_pass]:
+		m.set_shader_parameter("cover", Vector4(c[0], c[1], c[2], 0.05 * minf(1.0, float(S.r) / 0.25)) if c else Vector4.ZERO)
+		if c.is_empty(): continue
+		if not _covers.has(coat):
+			var b := FileAccess.get_file_as_bytes("res://assets/models/cover_%s.bin" % coat).decompress(256 * 256 * 4, FileAccess.COMPRESSION_DEFLATE)
+			_covers[coat] = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_RGBA8, b))
+		m.set_shader_parameter("cover_map", _covers[coat])
+		var l: Array = _fit.len[coat]
+		m.set_shader_parameter("cover_len", Vector3(l[0], l[1], l[2]))
+## Collars, chains, bows: a stiff ring with a small skeleton of its own for what dangles.
+var ring: Skeleton3D
+var _dt := 0.0                    # time since the last picture; 0 when a pose is set by hand
+var ring_at := Transform3D()      # the ring in skeleton space, without its scale
+var _ring := {}                   # bone -> [index, rest, hanging length]
+var _row := 0.0                   # how far a second row hangs below the ring
+var _tips := {}                   # bone -> [place in the world, speed]
+func _ring_on(gid: String, tex: String) -> void:
+	var m := Data.model(gid)
+	ring = Skeleton3D.new()
+	_ring = {}
+	for i in m.bones.size():
+		ring.add_bone(m.bones[i])
+		ring.set_bone_parent(i, m.parents[i])
+		ring.set_bone_rest(i, m.rest[i])
+		var g: Transform3D = m.rest[i] if m.parents[i] < 0 else _ring[m.bones[m.parents[i]]][1] * m.rest[i]
+		_ring[m.bones[i]] = [i, g, m.parents[i]]
+	var n := MeshInstance3D.new()
+	n.mesh = m.mesh
+	n.skin = m.skin
+	n.extra_cull_margin = 1.0
+	n.material_override = Data.paint(gid, tex if ResourceLoader.exists("res://assets/models/paint_%s.png" % tex) else gid, true)
+	ring.add_child(n)
+	n.skeleton = NodePath("..")
+	skel.add_child(ring)
+	gear.neck = ring
+	_row = maxf(0.0, -_low(m.mesh, _ring.Drape[0], 0.0))
+	_strand_was = Vector3.INF
+	for b in ["Charm", "Tail_L", "Tail_R"]: _ring[b].append(maxf(0.04, -_low(m.mesh, _ring[b][0], _ring[b][1].origin.y)))
+## How far below y the points of one bone reach.
+static func _low(mesh: Mesh, b: int, y: float) -> float:
+	var a := (mesh as ArrayMesh).surface_get_arrays(0)
+	var lo := 0.0
+	for i in a[Mesh.ARRAY_VERTEX].size():
+		for k in 4:                             # a soft end hangs from two bones, in any order
+			if a[Mesh.ARRAY_BONES][i * 4 + k] == b and a[Mesh.ARRAY_WEIGHTS][i * 4 + k] > 0.4: lo = minf(lo, a[Mesh.ARRAY_VERTEX][i].y - y)
+	return lo
 
 ## A garment grown on this very skeleton.
 func put_on(gid: String, tex: String, over := false) -> ShaderMaterial:
@@ -168,14 +256,14 @@ func put_on(gid: String, tex: String, over := false) -> ShaderMaterial:
 	n.mesh = m.mesh
 	n.skin = m.skin
 	n.extra_cull_margin = 3.0
-	n.material_override = Data.paint(gid, tex if ResourceLoader.exists("res://assets/models/paint_%s.png" % tex) else gid, true)
+	n.material_override = Data.paint(gid, tex if ResourceLoader.exists("res://assets/models/paint_%s.png" % tex) else gid, true).duplicate()
+	n.material_override.next_pass = n.material_override.next_pass.duplicate()      # each cat's own: a collar may pinch it
 	skel.add_child(n)
 	n.skeleton = NodePath("..")
 	n.set_meta("over", over)
-	if over:
-		var pm := n.material_override as ShaderMaterial
-		pm.set_shader_parameter("drape", 1.0)
-		(pm.next_pass as ShaderMaterial).set_shader_parameter("drape", 1.0)
+	var pm := n.material_override as ShaderMaterial      # robes and skirts spread on the floor when the cat lies down
+	pm.set_shader_parameter("drape", 1.0)
+	(pm.next_pass as ShaderMaterial).set_shader_parameter("drape", 1.0)
 	clothes.append(n)
 	return n.material_override
 
@@ -191,20 +279,17 @@ func set_mood(m: String) -> void:
 		_slow = false
 func _show_face(m: String) -> void:
 	face = FACES.get(m, {})
-	mat.set_shader_parameter("eye_kind", face.get("eye", 0))
 	mat.set_shader_parameter("pupil_kind", face.get("pk", 0))
 	mat.set_shader_parameter("pupil", face.get("pupil", 1.0))
 	mat.set_shader_parameter("slant", face.get("slant", 0.0))
 	mat.set_shader_parameter("low_lid", face.get("low", 0.0))
 	mat.set_shader_parameter("mouth_kind", face.get("m", 0))
-	mat.set_shader_parameter("brow", face.get("brow", Vector4.ZERO))
-	mat.set_shader_parameter("eye_scale", float(S.eye) * face.get("big", 1.0))
 	_next_face = ""
 
 func play(a: String, blend := 0.22, sp := 1.0) -> void:
 	speed = sp
 	if a == anim and air_k < 0 and not finished: return
-	_from = pose.copy() if pose else null
+	_from = _bare() if pose else null
 	_blend = 0.0 if _from and blend > 0 else 1.0
 	_blend_t = maxf(blend, 0.001)
 	anim = a
@@ -212,10 +297,17 @@ func play(a: String, blend := 0.22, sp := 1.0) -> void:
 	air_k = -1.0
 	if a in Poses.ONCE: phase = 0.0
 
+## The pose on screen without the glance and ear flick laid over it: those are added again every frame, and a blend
+## that started from the finished picture would nod the head twice as far for a moment.
+var _over := Vector3.ZERO
+func _bare() -> Poses.Pose:
+	var p := pose.copy()
+	p.hr -= _over
+	return p
 ## Jump pose: k runs 0 (crouch) to 5 (reaching for the ground).
 func jump_pose(k: float) -> void:
-	if air_k < 0:
-		_from = pose.copy()
+	if air_k < 0 or k < air_k - 0.6:             # a second jump out of the first one blends too
+		_from = _bare()
 		_blend = 0.0
 		_blend_t = 0.09
 	air_k = k
@@ -249,12 +341,23 @@ func emote(what: String, secs := 1.5) -> void:
 	q.set_meta("side", -1.0 if i in [1, 5] else 1.0)
 	q.scale = Vector3.ONE * 0.01
 	var t := q.create_tween()
+	q.set_meta("tween", t)
 	t.tween_property(q, "scale", Vector3.ONE * 1.15, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.tween_property(q, "scale", Vector3.ONE, 0.10)
 	t.tween_interval(secs)
 	t.tween_method(func(v: float): m.set_shader_parameter("fade", v), 1.0, 0.0, 0.25)
 	t.tween_callback(func(): emotes.erase(i); q.queue_free())
+## The "zzz" goes the moment a cat wakes or gets up, not when its time is over.
+func _wake_mark() -> void:
+	var q = emotes.get(5)
+	if q == null or not is_instance_valid(q) or (mood == "asleep" and not (anim in ["walk", "run", "sit", "stand"])): return
+	emotes.erase(5)
+	(q.get_meta("tween") as Tween).kill()
+	var t: Tween = q.create_tween()
+	t.tween_property(q, "scale", Vector3.ONE * 0.01, 0.12)
+	t.tween_callback(q.queue_free)
 func _emotes() -> void:
+	_wake_mark()
 	var c := get_viewport().get_camera_3d()
 	if emotes.is_empty() or not c: return
 	var s := scale.x * float(S.head) * skel.scale.x
@@ -295,11 +398,13 @@ func _process(dt: float) -> void:
 		_blend = minf(1.0, _blend + dt / _blend_t)
 		target = Poses.mix(_from, target, Poses.sm(_blend))
 	pose = target
+	Poses.ground(S, pose)                       # first, so that the tail is measured from where the hips really are
+	_trail(dt)
 	_loose(dt)
 	_ears(dt)
 	# eyes go first; the head only follows when the eyes are not enough, then settles and stays still
 	var want := Vector2.ZERO
-	if look_at_point != Vector3.INF and not (anim in ["sleep", "groom", "tumble", "roll", "flop", "eat", "chew", "shake", "yawn", "twirl"]):
+	if look_at_point != Vector3.INF and not (anim in ["sleep", "groom", "tumble", "roll", "flop", "eat", "chew", "shake", "yawn", "twirl", "rollover", "playdead"]):
 		var l := global_transform.affine_inverse() * look_at_point - Rig.g(pose.head)
 		want = Vector2(atan2(l.x, maxf(l.z, 0.05) if l.z > -0.4 else 0.05), atan2(l.y, Vector2(l.x, l.z).length())).clamp(Vector2(-0.95, -0.55), Vector2(0.95, 0.75))
 	_head_t += dt
@@ -309,9 +414,12 @@ func _process(dt: float) -> void:
 	elif want == Vector2.ZERO and _head_t > 0.8: _look_want = Vector2.ZERO
 	_look = _look.lerp(_look_want, 1.0 - exp(-dt * 4.0))
 	_eyes = _eyes.lerp((want - _look) * Vector2(1.9, 2.0) + Vector2(face.get("look", Vector2.ZERO)), 1.0 - exp(-dt * 16.0))
-	pose.hr += Vector3(_look.x * 0.8, _look.y * 0.75, _look.x * -0.06)
+	_over = Vector3(_look.x * 0.8, _look.y * 0.75, _look.x * -0.06)
+	pose.hr += _over
 	mat.set_shader_parameter("look", _eyes.limit_length(1.0))
+	_dt = dt
 	_apply(pose)
+	_dt = 0.0
 	_face(dt)
 	_emotes()
 	skel.position.y = hop
@@ -319,6 +427,24 @@ func _process(dt: float) -> void:
 	skel.scale = Vector3(1.0 / sqrt(squash), squash, 1.0 / sqrt(squash))
 	squash = lerpf(squash, 1.0, 1.0 - exp(-dt * 11.0))
 	shadow.scale = Vector3.ONE * clampf(1.0 - maxf(hop, 0.0) * 0.55, 0.35, 1.0)
+
+## The tail follows the hips a little late, more so towards its tip: a soft spring, so it swings over instead of whipping.
+var _tail := []
+var _tail_v := []
+func _trail(dt: float) -> void:
+	var o: Vector3 = pose.sp[0]
+	if _tail.size() != 7:
+		_tail = pose.tail.map(func(v): return v - o)
+		_tail_v = range(7).map(func(_i): return Vector3.ZERO)
+	if dt <= 0.0: return
+	for i in 7:
+		var w := minf(lerpf(60.0, 17.0, sqrt(i / 6.0)), 0.6 / dt)
+		var x: Vector3 = _tail[i]
+		var v: Vector3 = _tail_v[i]
+		v += ((pose.tail[i] - o - x) * w * w - v * 2.0 * w) * dt / (1.0 + 2.0 * w * dt)
+		_tail_v[i] = v
+		_tail[i] = x + v * dt
+		pose.tail[i] = o + _tail[i]
 
 ## Ears are mostly quiet: one flick every few seconds. A hunting cat keeps them working.
 var _ear_wait := 3.0
@@ -349,22 +475,48 @@ func _loose(dt: float) -> void:
 	_sway.y += (push - _sway.x * 120.0 - _sway.y * 9.0) * dt
 	_sway.x = clampf(_sway.x + _sway.y * dt, -1.0, 1.0)
 
+## The largest eyes that fit behind each pair of glasses, so none looks out past a rim. Dark glass hides them anyway.
+const BEHIND := {"shades_heart": 0.76, "shades_oval": 0.62, "shades": 0.90, "shades_visor": 0.66, "glasses": 0.94, "glasses_round": 0.90, "shades_batty": 0.60, "shades_skate": 0.66, "shades_flower": 0.80}
+const QUICK := [0.08, 0.05, 0.12]      # seconds to close, stay closed, open
+const SLOW := [0.35, 0.30, 0.35]
+var _changing := false
+var _brow := Vector4.ZERO
+func _ease(n: String, to: float, dt: float, rate: float) -> void:
+	_keys[n] = to if not _keys.has(n) or absf(_keys[n] - to) < 0.002 else lerpf(_keys[n], to, 1.0 - exp(-dt * rate))
+	mat.set_shader_parameter(n, _keys[n])
 func _face(dt: float) -> void:
 	_blink -= dt
 	if _blink <= 0:
 		_blink = randf_range(2.5, 6.0) if randf() > 0.15 else 0.28
 		_bt = 0.0
 		_slow = false
-	var lid := 0.0
+	var b := 0.0                      # quick shut, a soft moment closed, a gentler opening
 	if _bt >= 0:
+		var t: Array = SLOW if _slow else QUICK
+		var hold: float = t[1] + (0.05 if _changing else 0.0)
 		_bt += dt
-		var a := 0.10 if not _slow else 0.35
-		var hold := 0.08 if not _slow else 0.45
-		lid = clampf(_bt / a, 0, 1) if _bt < a + hold else clampf(1.0 - (_bt - a - hold) / a, 0, 1)
-		if _bt > a * 2 + hold: _bt = -1.0
-	if _next_face != "" and (_bt < 0 or lid > 0.9): _show_face(_next_face)
+		b = Poses.sm(_bt / t[0]) if _bt < t[0] else 1.0 if _bt < t[0] + hold else 1.0 - Poses.sm((_bt - t[0] - hold) / t[2])
+		if _next_face != "" and _bt >= t[0]:
+			b = 1.0                       # whatever the frame rate, a face only changes behind closed lids
+			_changing = true
+			_show_face(_next_face)
+		if _bt > t[0] + hold + t[2]:
+			_bt = -1.0
+			_changing = false
+	elif _next_face != "": _show_face(_next_face)
 	if anim == "sleep" and mood != "asleep": mood = "asleep"
-	mat.set_shader_parameter("lid", maxf(maxf(lid, face.get("lid", 0.0)), 0.96 * sin(PI * clampf(phase * 1.25, 0, 1)) if anim == "yawn" else 0.0))
+	var k := int(face.get("eye", 0))
+	if anim == "yawn": b = maxf(b, 0.94 * Poses.sm(1.3 * sin(PI * clampf(phase * 1.25, 0, 1))))
+	_ease("smile", 1.0 if k == 1 else 0.0, dt, 45.0)
+	_ease("squeeze", 1.0 if k == 3 else 0.0, dt, 45.0)
+	if k == 0 and _bt >= 0.0: b = maxf(b, _keys.squeeze)
+	mat.set_shader_parameter("shut", 1.0 if k > 0 else b)
+	mat.set_shader_parameter("lid", face.get("lid", 0.0))
+	_ease("eye_scale", minf(float(S.eye) * face.get("big", 1.0), BEHIND.get(wear.get("face"), 9.0)), dt, 30.0)
+	var bw: Vector4 = face.get("brow", Vector4.ZERO)
+	if bw.x < 0.01: bw = Vector4(0.0, _brow.y, _brow.z, _brow.w)       # brows fade where they are
+	_brow = bw if _brow.x < 0.01 and bw.x > 0.0 and _bt < 0.0 else _brow.lerp(bw, 1.0 - exp(-dt * 28.0))
+	mat.set_shader_parameter("brow", _brow)
 	mat.set_shader_parameter("clock", Time.get_ticks_msec() * 0.001)
 	var jaw := mouth
 	if anim == "chew": jaw = 0.10 + 0.55 * maxf(0.0, sin(TAU * phase))
@@ -375,9 +527,9 @@ func _face(dt: float) -> void:
 		mat.set_shader_parameter("mouth_kind", 5 if anim == "lick" and sin(TAU * phase) > -0.35 else face.get("m", 0))
 	_mouth = lerpf(_mouth, jaw, 1.0 - exp(-dt * 22.0))
 	mat.set_shader_parameter("mouth_open", _mouth)
-	for k in ["blush", "tear"]:
-		_keys[k] = lerpf(_keys.get(k, 0.0), face.get(k, 0.0), 1.0 - exp(-dt * 8.0))
-		mat.set_shader_parameter(k, _keys[k])
+	for key in ["blush", "tear"]:
+		_keys[key] = lerpf(_keys.get(key, 0.0), face.get(key, 0.0), 1.0 - exp(-dt * 8.0))
+		mat.set_shader_parameter(key, _keys[key])
 	var want: Dictionary = face.get("keys", {})
 	for i in body.get_blend_shape_count():
 		var n: String = String(body.mesh.get_blend_shape_name(i))
@@ -417,7 +569,6 @@ func _apply(p: Poses.Pose) -> void:
 		skel.set_bone_pose(i, l)
 	var r: float = S.r
 	var h: float = S.head
-	var ch: Vector3 = p.sp[3]
 	var M := Rig.rot(p.hr.x, p.hr.y, p.hr.z)
 	var HB := Basis(_g(M.y), _g(M.z), _g(M.x))
 	var ho := _g(p.head)
@@ -426,29 +577,169 @@ func _apply(p: Poses.Pose) -> void:
 	if gear.has("head"): gear.head.transform = ht
 	if gear.has("face"): gear.face.transform = ht
 	if gear.has("neck"):
-		var np := (M * (Vector3(0.35, 0, -0.86) * h) + p.head + ch + Vector3(0, 0, r * 0.45) + p.fw * r * 0.55) * 0.5
-		var up := (p.head - ch).normalized().lerp(Vector3(0, 0, 1), 0.6).normalized()
-		var f := (p.fw + (M.x as Vector3)).normalized()
-		f = (f - up * f.dot(up)).normalized()
-		var B := Basis(_g(up.cross(f)), _g(up), _g(f))
-		gear.neck.transform = Transform3D(B.scaled_local(Vector3.ONE * h), _g(np) - B * Vector3(0, -0.80, 0.42) * h)
-	if gear.has("back"):
-		var C := _spline(p.sp, 21)
-		var T := (C[14] - C[10]).normalized()
-		var nrm := (Vector3(0, 0, 1) - p.fw * 0.75)
-		nrm = (nrm - T * nrm.dot(T)).normalized()
+		if ring: _collar(D)
+		else:
+			var f := neck_frame(D)
+			gear.neck.transform = Transform3D(f.basis.scaled_local(Vector3.ONE * h), f.origin)
+	if gear.has("back") and wear.back == "buddy_star": _buddy(ho, h)
+	elif gear.has("back"):
 		var wing: bool = String(wear.back).begins_with("wings")
-		var up := T if not wing else (Vector3(0, 0, 1) + T * 0.25 - p.fw * 0.25).normalized()
-		var bk := nrm if not wing else -p.fw
+		# a spot of skin over the shoulder blades, carried by the chest and the upper spine
+		var q: Array = fit().back["%s_%s" % [Data.STAGES[stage], "fluff" if S.fluff else "std"]]["wing" if wing else "bag"]
+		var spot := Vector3(0, q[1] + r * 0.2 * (p.fat - 1.0), q[0])
+		var A: Transform3D = D.Chest
+		var U: Transform3D = D.Spine_02
+		var at := (A * spot).lerp(U * spot, 0.35 if wing else 0.5)
+		var T := (A.basis.z + U.basis.z).normalized()              # along the spine
+		var nrm := (A.basis.y + U.basis.y).normalized()            # out of the back
+		var up := (nrm * 0.55 + Vector3.UP * 0.9 - T * 0.30 * maxf(nrm.y, 0.0)).normalized() if wing else T
+		var bk := nrm - T * 0.8 if wing else nrm
 		bk = (bk - up * bk.dot(up)).normalized()
-		var B := Basis(_g(up.cross(-bk)), _g(up), _g(-bk))
-		gear.back.transform = Transform3D(B.scaled_local(Vector3.ONE * h * 1.2), _g(C[12] + nrm * (r * p.fat * (0.62 if wing else 0.33) + (0.035 if dressed else 0.0))))
-		if wing:                               # slow breathing beats, quick ones in the air
+		var B := Basis(up.cross(-bk), up, -bk)
+		var root := Vector3(0, 0, -0.30 if wing else -0.26)
+		var sc := Vector3.ONE * h * 1.2
+		if wing:                               # slow breathing beats, quick ones in the air, always about the root
 			var b := sin(_flap)
-			gear.back.transform = gear.back.transform * Transform3D(Basis.from_scale(Vector3(1.0 - 0.055 * (1.0 - b), 1.0, 1.0 + 0.30 * b)), Vector3.ZERO)
+			sc *= Vector3(0.975 + 0.025 * b, 1.0, 1.0 + 0.22 * b)
+		B = B.scaled_local(sc)
+		gear.back.transform = Transform3D(B, at + nrm * ((0.030 if dressed else 0.0) - 0.010) - B * root)
 		var over := smoothstep(0.10, 0.60, absf(p.twist) / PI)
 		for n in clothes: if n.has_meta("strap"): n.visible = over < 0.35
-		if over > 0.0: _slip_off(over, wing, _g(C[12]), r, h * 1.2)
+		if over > 0.0: _slip_off(over, wing, at, r, h * 1.2)
+## Where the neck passes through a collar: y up the neck, z ahead. The way it faces is carried by the neck bone, so it never spins.
+func neck_frame(D: Dictionary) -> Transform3D:
+	var h: float = S.head
+	var a0 := _g(_rest_pose.sp[3] + Vector3(0.02, 0, 0.04))
+	var b0 := _g(_rest_pose.head + Vector3(-0.08 * h, 0, -0.55 * h))
+	var u0 := (b0 - a0).normalized().lerp(Vector3.UP, 0.4).normalized()
+	var B0 := Basis(Vector3.RIGHT, u0, Vector3.RIGHT.cross(u0))
+	var a: Vector3 = D.Chest * a0
+	var n: Vector3 = ((D.Head * b0) - a).normalized()
+	var u: Vector3 = n.lerp(D.Head.basis.y, 0.4).normalized()
+	var B: Basis = D.Neck.basis * B0
+	return Transform3D(Rig.arc(B.y, u) * B, a + n * 0.035)
+const G_PULL := 9.0
+func _collar(D: Dictionary) -> void:
+	var T := neck_frame(D)
+	ring_at = T
+	var R: float = fit().ring["%s_%s" % [Data.STAGES[stage], "fluff" if S.fluff else "std"]]
+	var sc := (R + OVER) / R if dressed else 1.0
+	ring.transform = Transform3D(T.basis.scaled_local(Vector3.ONE * sc), T.origin)
+	var inv := T.affine_inverse()
+	for m in ringed: m.set_shader_parameter("ring_inv", inv)
+	# the chest as a ball: whatever hangs rests on it
+	var c: Vector3 = D.Chest * _g(_rest_pose.sp[3] + Vector3(0.045, 0, -0.03))
+	var rad := float(S.r) * (0.86 if S.fluff else 0.78) + (OVER if dressed else 0.0)
+	var X := {"Ring": Transform3D()}
+	X.Drape = Transform3D()
+	if _ring.has("Loop00"): _strand(X, R, sc, T)
+	for b in ["Charm", "Tail_L", "Tail_R"]:
+		var g: Transform3D = _ring[b][1]
+		var par: Transform3D = X.Loop00 if b == "Charm" and X.has("Loop00") else X.Ring
+		var o: Vector3 = par * g.origin
+		var d := _swing(b, ring.transform * o, float(_ring[b][3]) * sc, c, rad)
+		X[b] = Transform3D(Rig.arc(Vector3.DOWN, T.basis.inverse() * d), o) * Transform3D(Basis(), -g.origin)
+	for b in X:
+		var i: int = _ring[b][0]
+		var pa: int = _ring[b][2]
+		var t: Transform3D = X[b] * _ring[b][1]
+		if pa >= 0:
+			var pn := ring.get_bone_name(pa)
+			t = (X[pn] * _ring[pn][1]).affine_inverse() * t
+		ring.set_bone_pose(i, t)
+## A long row: 16 links. The back lies beside the short row, the front sags straight down, and then every link is pushed
+## out of the body, off the neck and up from the floor. The body is a set of balls (tools/strand_check.py, which also measures this).
+const LINKS := 16
+const BEAD := 0.024
+var _strand_was := Vector3.INF           # where the ring was, to let the strand trail behind a little
+var _trail_v := Vector3.ZERO
+func _strand(X: Dictionary, R: float, sc: float, T: Transform3D) -> void:
+	var r := R * sc + BEAD
+	var W := skel.global_transform if is_inside_tree() else Transform3D()
+	var here := W * T.origin
+	var v := (here - _strand_was) / _dt if _dt > 0.0 and _strand_was.distance_to(here) < 0.5 else Vector3.ZERO
+	_strand_was = here
+	_trail_v = _trail_v.lerp(v.limit_length(1.5), 1.0 - exp(-_dt * 9.0)) if _dt > 0.0 else Vector3.ZERO
+	var sag: Vector3 = Vector3.DOWN * 0.175 * [0.60, 0.86, 1.0][stage] - W.basis.inverse() * _trail_v * 0.05
+	var C := PackedVector3Array()
+	var Q := PackedFloat32Array()
+	for q: Array in fit().balls["%s_%s" % [Data.STAGES[stage], "fluff" if S.fluff else "std"]]:
+		var b: int = bone_at[q[0]]
+		C.append(skel.get_bone_global_pose(b) * (_grest[b].affine_inverse() * Vector3(q[1], q[2], q[3])))
+		Q.append(q[4] + BEAD + (0.030 if dressed else 0.0))
+	var P := PackedVector3Array()
+	var w := PackedFloat32Array()
+	for i in LINKS:
+		var a := i * TAU / LINKS
+		var f := smoothstep(0.0, 1.0, (cos(a) + 0.35) / 1.35)
+		w.append(f)
+		P.append(T * (Vector3(sin(a), 0, cos(a)) * r * (1.0 + 0.10 * f) + Vector3(0, -0.035, 0)) + sag * f)
+	var inv := T.affine_inverse()
+	for n in 4:
+		for i in LINKS:
+			var p := P[i]
+			if w[i] > 0.02:
+				var deep := 0.0
+				var at := -1
+				for j in C.size():
+					var o := Q[j] - p.distance_to(C[j])
+					if o > deep:
+						deep = o
+						at = j
+				if at >= 0: p += (p - C[at]).normalized() * deep
+			var l := inv * p
+			var h := Vector2(l.x, l.z).length()
+			if absf(l.y) < 0.06 and h < r and h > 0.0001: p += T.basis * (Vector3(l.x, 0, l.z) * (r / h - 1.0))
+			P[i] = Vector3(p.x, maxf(p.y, BEAD), p.z)
+		var S2 := P.duplicate()                 # neighbours pull each other smooth
+		for i in LINKS: if w[i] > 0.02: P[i] = S2[i].lerp((S2[(i + LINKS - 1) % LINKS] + S2[(i + 1) % LINKS]) * 0.5, 0.25)
+	var far := PackedFloat32Array([0.0])        # evenly spaced links, counted from the nape
+	for i in LINKS: far.append(far[i] + P[(i + LINKS / 2) % LINKS].distance_to(P[(i + LINKS / 2 + 1) % LINKS]))
+	var E := PackedVector3Array()
+	E.resize(LINKS)
+	var k := 0
+	var to := ring.transform.affine_inverse()
+	for i in LINKS:
+		var want := far[LINKS] * i / LINKS
+		while k < LINKS - 1 and far[k + 1] < want: k += 1
+		var p := P[(k + LINKS / 2) % LINKS].lerp(P[(k + LINKS / 2 + 1) % LINKS], (want - far[k]) / maxf(far[k + 1] - far[k], 0.00001))
+		E[(i + LINKS / 2) % LINKS] = to * Vector3(p.x, maxf(p.y, BEAD), p.z)
+	for i in LINKS:
+		var a := i * TAU / LINKS
+		var out := Vector3(sin(a), 0, cos(a))
+		var along := (E[(i + 1) % LINKS] - E[(i + LINKS - 1) % LINKS]).normalized()
+		var side := (out - along * out.dot(along)).normalized()
+		var name_ := "Loop%02d" % i
+		X[name_] = Transform3D(Basis(along, side.cross(along).normalized(), side) * Basis(Vector3(cos(a), 0, -sin(a)), out.cross(Vector3(cos(a), 0, -sin(a))), out).inverse(), E[i]) * Transform3D(Basis(), -_ring[name_][1].origin)
+## A little pendulum: returns the way it hangs, in skeleton space.
+func _swing(b: String, at: Vector3, L: float, c: Vector3, rad: float) -> Vector3:
+	var W := skel.global_transform if is_inside_tree() else Transform3D()
+	var live := _dt > 0.0 and _tips.has(b)
+	var was: Vector3 = _tips[b][0] if live else Vector3.ZERO
+	var v: Vector3 = _tips[b][1] if live else Vector3.ZERO
+	var tip := at + Vector3.DOWN * L
+	if live and was.distance_to(W * at) < 0.5:
+		v = (v + Vector3.DOWN * G_PULL * _dt) * exp(-_dt * 4.5)
+		tip = W.affine_inverse() * (was + v * _dt)
+	else: live = false
+	for i in 3:
+		tip = at + (tip - at).normalized() * L
+		if tip.distance_to(c) < rad + 0.02: tip = c + (tip - c).normalized() * (rad + 0.02)
+		tip.y = maxf(tip.y, 0.02)
+	tip = at + (tip - at).normalized() * L
+	var drop := maxf(at.y - 0.02, 0.0)
+	if tip.y < 0.02 and drop < L:              # no room to hang: it lies down on the floor, away from the chest
+		var o := (tip - at) * Vector3(1, 0, 1) + ((at - c) * Vector3(1, 0, 1)).normalized() * 0.03
+		tip = at + o.normalized() * sqrt(L * L - drop * drop) + Vector3.DOWN * drop
+	var now := W * tip
+	_tips[b] = [now, ((now - was) / _dt).limit_length(2.5) if live else Vector3.ZERO]
+	return (tip - at).normalized()
+## The companion star is not worn at all: it hovers by one ear, bobs, and leans the way the cat is going.
+func _buddy(ho: Vector3, h: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var at := ho + Vector3(1.62 + 0.10 * sin(t * 0.7), 0.62 + 0.16 * sin(t * 1.9), 0.18 + 0.12 * cos(t * 0.7)) * h
+	var B := Basis(Vector3.UP, 0.30 * sin(t * 0.9)) * Basis(Vector3.BACK, 0.14 * sin(t * 1.9 + 0.8) - _sway.x * 0.5)
+	gear.back.transform = Transform3D(B.scaled_local(Vector3.ONE * h * (1.62 + 0.05 * sin(t * 3.8))), Vector3(at.x, maxf(at.y, 0.38 * h), at.z))
 ## Belly up: a bag slips off and waits beside the cat, wings spread out flat on the floor. k runs 0 (worn) to 1 (on the floor).
 func _slip_off(k: float, wing: bool, mid: Vector3, r: float, sz: float) -> void:
 	var g: MeshInstance3D = gear.back

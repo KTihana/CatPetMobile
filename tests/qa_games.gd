@@ -126,3 +126,145 @@ func themes() -> void:
 		await wait(1.6)
 		o.append(await snap())
 	save(o, 5, "g_themes")
+## v3 pictures: the tower's controls, and every moment of a Paw Duel.  --only=v3_tower,v3_duel,v3_two
+func finger(i: int, x: float, y: float, on: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = Vector2(x, y) * Main.me.scr.size()
+	e.pressed = on
+	get_viewport().push_input(e, true)
+func v3_tower() -> void:
+	seed(5)
+	var t := []
+	await Main.me.go("game:tower", null, true)
+	Main.me.fade.color.a = 0
+	await wait(1.25)
+	t.append(await snap())
+	finger(0, 0.8, 0.8, true)
+	await wait(0.35)
+	t.append(await snap())
+	finger(1, 0.2, 0.8, true)
+	await wait(0.3)
+	finger(1, 0.2, 0.8, false)
+	t.append(await snap())
+	finger(0, 0.8, 0.8, false)
+	finger(0, 0.2, 0.8, true)
+	await wait(0.25)
+	t.append(await snap())
+	save(t, 4, "qa_v3_games_tower")
+func turn(d: Node, who: int) -> void:
+	d.H.atk = who
+	d.H.ph = d.H.AFTER
+	d.H.t = 0.0
+	d.H.last = "dodge"
+	d.H.was = 1 - who
+	await wait(1.9)
+func v3_duel() -> void:
+	seed(8)
+	State.s.set.erase("duel_known")
+	State.s.plays.duel = 1
+	await Main.me.go("game:duel", {"solo": "games", "level": 1}, true)
+	Main.me.fade.color.a = 0
+	var d: Node = Main.me.scr
+	d.ai = null
+	var t := []
+	await wait(1.5)
+	t.append(await snap())
+	await wait(0.7)
+	t.append(await snap())
+	save(t, 2, "qa_v3_games_howto")
+	d.start()
+	t = []
+	await wait(1.0)
+	d.H.pts = [2, 3]
+	t.append(await snap())                       # attacker
+	d.H.strike()
+	await wait(0.09)
+	t.append(await snap())                       # my flash
+	while d.H.ph == d.H.WIND: await get_tree().process_frame
+	await wait(0.42)
+	t.append(await snap())                       # hit
+	await turn(d, 1)
+	t.append(await snap())                       # defender
+	d.H.strike()
+	await wait(0.09)
+	t.append(await snap())                       # their flash
+	await wait(0.2)
+	d.H.pull()
+	while d.H.ph == d.H.WIND: await get_tree().process_frame
+	await wait(0.42)
+	t.append(await snap())                       # miss
+	await turn(d, 1)
+	d.H.pull()
+	await wait(0.42)
+	t.append(await snap())                       # flinch
+	await turn(d, 1)
+	d.H.strike()
+	while d.H.ph == d.H.WIND: await get_tree().process_frame
+	await wait(0.45)
+	t.append(await snap())                       # hit by them
+	save(t, 4, "qa_v3_games_duel")
+func v3_two() -> void:
+	seed(8)
+	State.s.set.duel_known = true
+	var t := []
+	await Main.me.go("game:duel", {"two": "games"}, true)
+	Main.me.fade.color.a = 0
+	var d: Node = Main.me.scr
+	await wait(1.0)
+	t.append(await snap())
+	d.start()
+	await wait(0.8)
+	t.append(await snap())
+	d.H.strike()
+	while d.H.ph == d.H.WIND: await get_tree().process_frame
+	await wait(0.16)
+	t.append(await snap())
+	await turn(d, 1)
+	d.H.strike()
+	while d.H.ph == d.H.WIND: await get_tree().process_frame
+	await wait(0.16)
+	t.append(await snap())
+	save(t, 4, "qa_v3_games_two")
+func levels() -> void:
+	await Main.me.go("games", null, true)
+	Main.me.fade.color.a = 0
+	load("res://src/games/duel.gd").choose("games")
+	await wait(0.7)
+	save([await snap()], 1, "qa_v3_games_choose")
+## A full reset, then the opening with a promised rare cat.
+func v3_rare() -> void:
+	State.reset()
+	State.s.force_rare = true
+	await Main.me.go("hatch", null, true)
+	Main.me.fade.color.a = 0
+	var h: Screen = Main.me.scr
+	var t := []
+	while h.step != 2: await get_tree().process_frame
+	await wait(0.5)
+	t.append(await snap())
+	for i in 4: h.answer(0)
+	while h.t < 3.2: await get_tree().process_frame
+	t.append(await snap())
+	while h.step != 5: await get_tree().process_frame
+	for i in 3:
+		await wait(0.5)
+		h.crack()
+		if i == 1:
+			await wait(0.3)
+			t.append(await snap())
+	while h.step != 7: await get_tree().process_frame
+	await wait(0.4)
+	t.append(await snap())
+	await wait(1.2)
+	t[0] = t[3]
+	t[3] = await snap()
+	print("promised rare: kind ", h.kind, " cats ", State.s.cats.size(), " promise left ", State.s.force_rare)
+	save(t, 4, "qa_v3_games_rare")
+	h.finish()
+	await wait(2.0)
+	print("then at ", Main.me.name_now)
+func v3_rest() -> void:
+	var t := await game("zoomies", [2.5, 5.0, 9.0])
+	t += await game("crashy", [2.0, 5.0, 9.0])
+	save([t[0], t[1], t[2], t[3], t[4], t[5]], 3, "qa_v3_games_rest")

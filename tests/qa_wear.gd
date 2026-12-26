@@ -186,6 +186,22 @@ func lowest(c: Cat3D, n: MeshInstance3D) -> float:
 		for k in 4: if W[i * 4 + k] > 0.0: y += W[i * 4 + k] * (M[B[i * 4 + k]] * P[i]).y
 		lo = minf(lo, y)
 	return lo
+## Lowest point of a ring and all that hangs from it. Its bones are its own, in the cat's space.
+func ring_low(c: Cat3D) -> float:
+	var n: MeshInstance3D = c.ring.get_child(0)
+	var a := (n.mesh as ArrayMesh).surface_get_arrays(0)
+	var lo := 9.0
+	for i in range(0, a[Mesh.ARRAY_VERTEX].size(), 3):
+		var y := 0.0
+		for k in 4:
+			var w: float = a[Mesh.ARRAY_WEIGHTS][i * 4 + k]
+			if w <= 0.0: continue
+			var j: int = a[Mesh.ARRAY_BONES][i * 4 + k]
+			var b := n.skin.get_bind_bone(j)
+			if b < 0: b = c.ring.find_bone(n.skin.get_bind_name(j))
+			y += w * (c.ring.transform * (c.ring.get_bone_global_pose(b) * (n.skin.get_bind_pose(j) * a[Mesh.ARRAY_VERTEX][i]))).y
+		lo = minf(lo, y)
+	return lo
 func dips() -> void:
 	var bad := 0
 	var ids: Array = Data.items.values().filter(func(i): return i.cat in ["neck", "body"] and Data.has_model(i.id + "_kitten_std")).map(func(i): return i.id)
@@ -199,7 +215,7 @@ func dips() -> void:
 				for n in ["sit", "stand", "walk", "run", "loaf", "sleep", "eat", "stretch", "crouch", "groom", "knead", "bat"]:
 					for q in 2:
 						c._apply(Poses.at(n, c.S, q / 2.0 + 0.1))
-						var v := lowest(c, c.clothes[0])
+						var v := ring_low(c) if c.ring else lowest(c, c.clothes[0])
 						if v < -0.02:
 							if not worst.has(id): worst[id] = {}
 							worst[id][n] = minf(worst[id].get(n, 0.0), snappedf(v, 0.001))

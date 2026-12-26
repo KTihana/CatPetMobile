@@ -9,5 +9,5 @@ void fragment() {
 	vec2 g = UV * vec2(9.0, 22.0) + vec2(sin(TIME * 0.21 + UV.y * 5.0) * 0.5, TIME * -0.16); vec2 i = floor(g), f = fract(g) - 0.5;
 	vec2 o = vec2(h1(i), h1(i + 7.0)) * 0.7 - 0.35; float r = 0.05 + 0.05 * h1(i + 3.0);
 	float d = (1.0 - smoothstep(r * 0.6, r, length((f - o) * vec2(1.0, 0.8)))) * step(0.72, h1(i + 11.0)) * (0.5 + 0.5 * sin(TIME * 1.3 + h1(i) * 20.0));
-	ALBEDO = toon_beam * (0.30 * a * (0.8 + 0.2 * sin(UV.x * 34.0)) + 0.55 * d * edge * (1.0 - UV.y));
+	ALBEDO = toon_beam * moon_rest() * mix(0.45, 0.80, smoothstep(0.55, 0.95, toon_light.r)) * (0.30 * a * (0.8 + 0.2 * sin(UV.x * 34.0)) + 0.55 * d * edge * (1.0 - UV.y));
 }

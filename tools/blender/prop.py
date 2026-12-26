@@ -73,7 +73,7 @@ class Prop:
             if c['open_edges']: print('  !!', s.id, c)
             PP.append(P); QQ.append(Q + off); NN.append(N); AO.append(occlusion(f, P + N * .004, N, s.res * 5)); PI.append(np.full(len(P), -1 - gi)); ST.append(np.zeros((len(P), 2))); LN.append(np.full(len(P), s.ink * (.65 if g else 1))); off += len(P)
         for i, h in enumerate(s.sheets):
-            P, Q, N, st = h['mesh'] if 'mesh' in h else slab(h['G'], h['th'], h['wrap']); ao = np.ones(len(P)) if h['ao'] is None else h['ao'](st)
+            P, Q, N, st = h['mesh'] if 'mesh' in h else slab(h['G'], h['th'], h['wrap']); Q, N = outward(P, Q, N); ao = np.ones(len(P)) if h['ao'] is None else h['ao'](st)
             PP.append(P); QQ.append(Q + off); NN.append(N); AO.append(ao); PI.append(np.full(len(P), i)); ST.append(st); LN.append(np.full(len(P), s.ink * h['ink'])); off += len(P)
         P, Q, N, ao = np.concatenate(PP), np.concatenate(QQ), np.concatenate(NN), np.concatenate(AO); sh = np.concatenate(PI); st = np.concatenate(ST)
         os.makedirs(out, exist_ok=True); np.savez_compressed(f'{out}/{s.id}.npz', P=P, Q=Q, N=N, ao=ao, line=np.concatenate(LN), rim=np.clip(ao * 1.2 - .2, 0, 1), sheet=sh, st=st, space='game', edges=creases(P, Q, s.feature)); print('built', s.id, len(P), 'verts', np.round(P.min(0), 2), np.round(P.max(0), 2))
@@ -105,6 +105,10 @@ class Prop:
         elif q['fn']: base = q['fn'](P[m], N[m], base) if 'G' not in q else q['fn'](P[m], N[m], base, st[m])
         if q.get('rib'): base = base + (INK - base) * ((1 - ss(q['rib'], q['rib'] * 1.8, np.abs(st[m][:, 0] - .5))) * .7 * ss(1, .9, st[m][:, 1]))[:, None]
         col[m] = base; alpha[m] = .1 if q['glow'] else 1 - .5 * q['gloss']
+def outward(P, Q, N):
+    """Turns a closed part the right way round when its points were given in the other order (else it shows as flat black)."""
+    T = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]); A = P - P.mean(0); v = (A[T[:, 0]] * np.cross(A[T[:, 1]], A[T[:, 2]])).sum() / 6
+    return (Q[:, ::-1], -N) if v < -.01 * np.ptp(P, axis=0).prod() else (Q, N)
 def slab(G, th, wrap=False):
     """A grid of points given thickness: front, back and a rounded rim, one closed skin."""
     m, n = G.shape[:2]; du = np.gradient(G, axis=0) if not wrap else (np.roll(G, -1, 0) - np.roll(G, 1, 0)); dv = np.gradient(G, axis=1); N = np.cross(du, dv); N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-9
